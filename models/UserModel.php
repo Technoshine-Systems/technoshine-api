@@ -29,4 +29,37 @@ final class UserModel
 
         return $user === false ? null : $user;
     }
+
+    public function create(string $email, string $password, string $role): array
+    {
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        if ($passwordHash === false) {
+            throw new RuntimeException('The password could not be securely hashed.');
+        }
+
+        $statement = $this->db->prepare(
+            'INSERT INTO users (email, password_hash, role)
+             VALUES (:email, :password_hash, :role)'
+        );
+
+        try {
+            $statement->execute([
+                'email' => $email,
+                'password_hash' => $passwordHash,
+                'role' => $role,
+            ]);
+        } catch (PDOException $exception) {
+            if (($exception->errorInfo[1] ?? null) === 1062) {
+                throw new ApiException('A user with this email already exists.', 409);
+            }
+            throw $exception;
+        }
+
+        $user = $this->find((string) $this->db->lastInsertId());
+        if ($user === null) {
+            throw new RuntimeException('The created user could not be loaded.');
+        }
+
+        return $user;
+    }
 }

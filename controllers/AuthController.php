@@ -30,8 +30,11 @@ final class AuthController
         }
 
         $rememberMe = ($data['remember_me'] ?? false) === true;
+        $permanent = $rememberMe && $user['role'] === 'admin';
         $token = bin2hex(random_bytes(32));
-        $expiresAt = new DateTimeImmutable($rememberMe ? '+30 days' : '+12 hours');
+        $expiresAt = $permanent
+            ? null
+            : new DateTimeImmutable($rememberMe ? '+30 days' : '+12 hours');
         $insert = $this->db->prepare(
             'INSERT INTO sessions (user_id, token_hash, remember_me, expires_at)
              VALUES (:user_id, :token_hash, :remember_me, :expires_at)'
@@ -40,13 +43,14 @@ final class AuthController
             'user_id' => $user['id'],
             'token_hash' => hash('sha256', $token),
             'remember_me' => $rememberMe ? 1 : 0,
-            'expires_at' => $expiresAt->format('Y-m-d H:i:s'),
+            'expires_at' => $expiresAt?->format('Y-m-d H:i:s'),
         ]);
 
         return [
             'token' => $token,
             'token_type' => 'Bearer',
-            'expires_at' => $expiresAt->format(DateTimeInterface::ATOM),
+            'expires_at' => $expiresAt?->format(DateTimeInterface::ATOM),
+            'permanent' => $permanent,
             'user' => [
                 'id' => (int) $user['id'],
                 'email' => $user['email'],

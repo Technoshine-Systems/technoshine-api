@@ -1,0 +1,77 @@
+TASK: CONNECT TECHNOSHINE PUBLIC FRONTEND TO TECHNOSHINE API
+
+Please inspect the existing technoshine-frontend project and determine how its current pages load website content. Integrate with the running Technoshine API while preserving the existing framework, design, page routes, and UI patterns. Do not rewrite the app or change the API backend as part of this frontend task.
+
+LOCAL API
+- Base URL: http://127.0.0.1:8000
+- The API is running locally on the developer's computer.
+- Use the project's existing environment-variable convention if available (for example VITE_API_BASE_URL) and set its local development value to http://127.0.0.1:8000.
+- Do not commit .env files containing secrets.
+
+PUBLIC CONTENT AUTHENTICATION
+- The API provides dedicated, read-only public endpoints under /api/public. These GET endpoints need no bearer token:
+  - GET /api/public/services
+  - GET /api/public/services/{slug}
+  - GET /api/public/service-images
+  - GET /api/public/service-images/{id}
+  - GET /api/public/gallery-images
+  - GET /api/public/gallery-images/{id}
+  - GET /api/public/social-reels
+  - GET /api/public/employees
+  - GET /api/public/employees/{employee_id}
+- Public gallery and reels endpoints return published records only. Public employee responses contain only org-chart fields for active, non-deleted employees; never request or expose address, emergency contacts, or signature fields on public pages.
+- All admin routes outside /api/public still require their existing bearer token. Do not put an admin email/password or admin bearer token in frontend source code, a public environment variable, a bundled config file, or browser storage.
+- Do not use the demo OJT admin credentials in this public frontend.
+- Do not weaken or bypass authentication in frontend code. Do not silently display fake/empty content when API requests return errors; preserve any existing safe fallback UI and report access issues clearly.
+- If an admin area exists in this project, use its legitimate authenticated flow only for admin routes. Public website visitors must use only the /api/public read-only endpoints.
+
+AVAILABLE WEBSITE CONTENT ENDPOINTS
+Public content; no token required:
+- GET /api/public/services
+- GET /api/public/service-images
+- GET /api/public/gallery-images
+- GET /api/public/social-reels
+- GET /api/public/employees (only if an existing public page actually displays employee/org-chart data)
+
+Do not call admin/internal endpoints from public pages:
+- /api/content-sections (admin-authenticated; no public publishing flag is configured)
+- /api/services
+- /api/service-images
+- /api/gallery-images
+- /api/social-reels
+- /api/employees
+- /api/users
+- /api/visitor-events
+- /api/visitor-sessions
+- /api/audit-logs
+
+RESPONSE AND ERROR HANDLING
+- Successful list responses have the array in response.data.
+- Successful single-record responses have an object in response.data.
+- Responses also include description, status, and status_text.
+- Check HTTP response.ok before using response.data.
+- A 401 means authentication is missing/invalid; a 403 means the authenticated account lacks permission. Do not treat either response as an empty successful result.
+- Handle loading, empty, network/API-offline, and error states using the frontend's existing UI conventions.
+
+CONTENT FIELDS
+- content-sections: section_key, title, body_json, body_text
+- services: slug, title, summary, hero_image_url
+- service-images: service_slug, image_url, alt_text, caption, sort_order
+- gallery-images: id, title, location, image_url, alt_text, sort_order, is_featured, is_hero, is_published
+- social-reels: id, title, href, sort_order, is_published
+- employees: employee_id, name, position, department, org_group, reports_to_employee_id, photo_url, status, and related profile fields
+- created_at and updated_at are database-managed response fields. Never include them in write request bodies.
+- The API stores image URLs/paths only; it has no image-upload endpoint.
+
+CORS
+- The API allows common local frontend origins on ports 3000, 5173, 5174, and 5500 for both localhost and 127.0.0.1.
+- If this frontend uses another local origin, tell the developer the exact origin to add to CORS_ALLOWED_ORIGINS in the API server environment, then restart the API.
+- For deployment, configure CORS with the exact HTTPS frontend origin. Do not use a wildcard origin.
+
+IMPLEMENTATION STEPS
+1. Inspect the existing frontend pages and identify which API-backed content each page needs.
+2. Use only the unauthenticated /api/public GET endpoints for public pages. Do not attach admin credentials or tokens.
+3. Add a small reusable public API client with configurable base URL and connect response.data to the existing pages.
+4. Preserve current visual design and fallback behavior; implement loading, empty, network, and HTTP error states.
+5. Do not add create/update/delete controls to the public frontend. Keep write operations in the authenticated admin app.
+6. Run the existing lint/build/tests. Report connected pages, commands/results, and any remaining deployment/CORS configuration.

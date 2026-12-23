@@ -1,5 +1,5 @@
 -- Synthetic OJT sample database. Import into a new, empty technosh_data_ojt_sample database.
--- Demo accounts: ojt-admin@example.test and ojt-admin2@example.test
+-- Demo accounts: ojt-admin@example.test (admin) and ojt-editor@example.test (editor)
 -- Demo password for both accounts: OjtDemo123! (change before any public deployment)
 
 SET NAMES utf8mb4;
@@ -106,7 +106,7 @@ CREATE TABLE `sessions` (
   `user_id` bigint(20) unsigned NOT NULL,
   `token_hash` char(64) NOT NULL,
   `remember_me` tinyint(1) NOT NULL DEFAULT 0,
-  `expires_at` datetime NOT NULL,
+  `expires_at` datetime DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `sessions_token_hash_unique` (`token_hash`),
@@ -172,7 +172,7 @@ CREATE TABLE `audit_logs` (
 
 INSERT INTO `users` (`email`, `password_hash`, `role`) VALUES
   ('ojt-admin@example.test', '$2y$10$Vr1RqiC8k3pu/8LQIjS7Suu7Gxqn7EgrTdq4VOhCltk6eU05WZnWm', 'admin'),
-  ('ojt-admin2@example.test', '$2y$10$Vr1RqiC8k3pu/8LQIjS7Suu7Gxqn7EgrTdq4VOhCltk6eU05WZnWm', 'admin');
+  ('ojt-editor@example.test', '$2y$10$Vr1RqiC8k3pu/8LQIjS7Suu7Gxqn7EgrTdq4VOhCltk6eU05WZnWm', 'editor');
 
 INSERT INTO `content_sections` (`section_key`, `title`, `body_json`, `body_text`) VALUES
   ('ojt-home-hero', 'OJT Sample Home Hero', '{"headline":"Synthetic OJT sample","button_label":"Learn more"}', 'Sample content for local testing only.'),

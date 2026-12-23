@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../controllers/AuthController.php';
 require_once __DIR__ . '/../controllers/AuditLogController.php';
+require_once __DIR__ . '/../controllers/PublicContentController.php';
 require_once __DIR__ . '/../controllers/ResourceController.php';
 require_once __DIR__ . '/../controllers/UserController.php';
 require_once __DIR__ . '/../middleware/AuthMiddleware.php';
@@ -21,6 +22,58 @@ $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $isLoginRoute = $path === '/api/login';
 $isLogoutRoute = $path === '/api/logout';
 $isRootRoute = $path === '' || $path === '/api';
+$publicMatches = [];
+$isPublicContentRoute = preg_match(
+    '#^/api/public/(services|service-images|gallery-images|social-reels|employees)(?:/([^/]+))?$#',
+    $path,
+    $publicMatches
+) === 1;
+
+if ($isPublicContentRoute) {
+    if ($method !== 'GET') {
+        throw new ApiException('Public content endpoints are read-only.', 405);
+    }
+
+    $db = require __DIR__ . '/../config/database.php';
+    $controller = new PublicContentController($db);
+    $resource = $publicMatches[1];
+    $id = isset($publicMatches[2]) ? rawurldecode($publicMatches[2]) : null;
+
+    if ($resource === 'services') {
+        $data = $controller->services($id);
+        respond(
+            ['data' => $data],
+            200,
+            $id === null ? 'Public services fetched successfully' : 'Public service fetched successfully'
+        );
+    }
+
+    if ($resource === 'service-images') {
+        $data = $controller->serviceImages($id);
+        respond(['data' => $data], 200, 'Public service images fetched successfully');
+    }
+
+    if ($resource === 'gallery-images') {
+        $data = $controller->galleryImages($id);
+        respond(['data' => $data], 200, 'Public gallery images fetched successfully');
+    }
+
+    if ($resource === 'social-reels') {
+        if ($id !== null) {
+            throw new ApiException('This public endpoint only supports listing reels.', 404);
+        }
+
+        respond(['data' => $controller->socialReels()], 200, 'Public social reels fetched successfully');
+    }
+
+    $data = $controller->employees($id);
+    respond(
+        ['data' => $data],
+        200,
+        $id === null ? 'Public employees fetched successfully' : 'Public employee fetched successfully'
+    );
+}
+
 $resourceModels = [
     'services' => ['class' => Service::class, 'name' => 'Service'],
     'employees' => ['class' => Employee::class, 'name' => 'Employee'],
@@ -98,11 +151,19 @@ if (in_array($resource, $adminOnlyResources, true) && $user['role'] !== 'admin')
 }
 
 if ($isUserRoute) {
-    if ($method !== 'GET') {
-        throw new ApiException('Users are read-only through this API.', 405);
+    $controller = new UserController($db);
+    if ($method === 'POST' && $id === null) {
+        respond(
+            ['data' => $controller->create(requestJson(), (int) $user['id'])],
+            201,
+            'User created successfully'
+        );
     }
 
-    $controller = new UserController($db);
+    if ($method !== 'GET') {
+        throw new ApiException('Users can only be created and read through this API.', 405);
+    }
+
     if ($id === null) {
         respond(['data' => $controller->index()], 200, 'User data fetched successfully');
     }

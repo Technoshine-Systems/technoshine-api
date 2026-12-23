@@ -1,0 +1,89 @@
+TASK: CONNECT TECHNOSHINE ADMIN FRONTEND TO TECHNOSHINE API
+
+Please inspect the existing technoshine-admin project and integrate it with the running Technoshine API. Preserve the existing framework, design, routes, and UI patterns. Do not rewrite the app or change the API backend.
+
+LOCAL API
+- Base URL: http://127.0.0.1:8000
+- API is already running locally.
+- Use a configurable frontend environment variable if the project has one (for example VITE_API_BASE_URL). Set its local value to http://127.0.0.1:8000. Do not hardcode a production URL.
+
+AUTHENTICATION
+- Login endpoint: POST /api/login
+- JSON body:
+  {
+    "email": "<entered email>",
+    "password": "<entered password>",
+    "remember_me": true
+  }
+- For an `admin` account, `remember_me: true` creates a token with no automatic expiry (`expires_at: null`). For an `editor`, it lasts 30 days. Without it, tokens expire after 12 hours.
+- Successful response includes data.token and data.user.
+- Save the token and its `expires_at` value in the app's existing persistent auth mechanism so a page refresh does not log the admin out. If there is no existing mechanism, use the app's established browser storage approach and restore the token when the app starts. For permanent admin tokens, `expires_at` is null; do not treat null as expired. Do not keep the token only in a component variable or transient memory.
+- Keep the logged-in user state across route navigation and page refresh. Do not clear the token on refresh or route change.
+- Clear the stored token on explicit logout, or when the API returns HTTP 401 because the token is invalid/expired. Handle HTTP 403 as access denied without deleting a valid token.
+- Do not hardcode credentials or tokens, print them to logs, or commit them.
+- Send this header on every protected API request:
+  Authorization: Bearer <token>
+- On HTTP 401, clear the session token and return the user to the login screen with a useful message.
+- On HTTP 403, show an access-denied message. Do not treat 401/403 as successful empty data.
+- Logout endpoint: POST /api/logout with the bearer token; clear the local session after logout.
+
+AVAILABLE ENDPOINTS
+All endpoints below except POST /api/login require a valid bearer token.
+
+General admin/editor CRUD:
+- /api/services          -> service_pages
+- /api/employees         -> employees
+- /api/content-sections  -> content_sections
+- /api/gallery-images    -> gallery_images
+- /api/service-images    -> service_images
+- /api/social-reels      -> social_reels
+
+Admin-only, read-only:
+- /api/users             -> returns user id, email, role, timestamps; never expects/exposes password hashes
+- /api/visitor-events
+- /api/visitor-sessions
+- /api/audit-logs         -> latest 200 audit records
+- /api/audit-logs/{id}
+
+For regular resources use GET /api/{resource}, GET /api/{resource}/{id},
+POST /api/{resource}, PUT or PATCH /api/{resource}/{id}, and
+DELETE /api/{resource}/{id}. POST/PUT/PATCH requests send JSON with
+Content-Type: application/json. DELETE uses the record id in the URL.
+
+RESOURCE FIELDS
+- services: slug, title, summary, hero_image_url
+- employees: employee_id, name, position, department, org_group,
+  reports_to_employee_id, address, emergency_contact_name,
+  emergency_contact_number, photo_url, signature_url, status
+- content-sections: section_key, title, body_json, body_text
+- gallery-images: id (string), title, location, image_url, alt_text,
+  sort_order, is_featured, is_hero, is_published
+- service-images: service_slug, image_url, alt_text, caption, sort_order
+- social-reels: id (string), title, href, sort_order, is_published
+
+Image fields currently store URLs/paths only. There is no file-upload API endpoint. Do not implement an upload request to this API unless a separate upload service already exists in the admin project.
+
+Do not send database-managed fields such as created_at or updated_at in POST, PUT, or PATCH bodies. The database creates/updates these timestamps automatically. When submitting a row object from a table or form, build a payload containing only the writable fields listed above.
+
+RESPONSE FORMAT
+- Successful JSON responses put the resource result in "data".
+- List endpoint: response.data is an array.
+- Single-record endpoint: response.data is an object.
+- Responses also contain description, status, status_text.
+- Check response.ok / HTTP status before treating a request as successful.
+- 401 responses contain an error message only. Other errors may also include description/status/status_text.
+
+FRONTEND INTEGRATION REQUIREMENTS
+1. Add or connect the existing login form to POST /api/login and send `remember_me: true` for a permanent admin session.
+2. Add a reusable API client/helper that sets the base URL, JSON headers, and bearer token restored from persistent auth storage.
+3. Connect existing admin pages to the relevant endpoints; keep their current UI where possible.
+4. Implement loading, empty, success, and error states. Show a clear message if the API is offline or CORS rejects the request.
+5. Add confirmation before DELETE.
+6. Do not expose admin-only pages/actions to editor users if the UI knows their role; the API still enforces access.
+7. Do not make a parallel frontend database connection. All admin data requests go through this HTTP API.
+8. Run the existing lint/build/tests and report what pages/endpoints were connected and any remaining blockers.
+
+CORS / LOCAL BROWSER
+The API permits common local origins on ports 3000, 5173, and 5500. If the admin app uses another origin, configure CORS_ALLOWED_ORIGINS in the API server's environment to the exact origin, including scheme and port (for example http://localhost:4173), then restart the API. Do not use wildcard origins.
+
+Start with read-only GET requests after login to verify connectivity. Only then connect create/update/delete actions.

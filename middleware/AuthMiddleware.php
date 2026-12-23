@@ -25,7 +25,8 @@ final class AuthMiddleware
             'SELECT users.id, users.email, users.role
              FROM sessions
              INNER JOIN users ON users.id = sessions.user_id
-             WHERE sessions.token_hash = :token_hash AND sessions.expires_at > NOW()
+             WHERE sessions.token_hash = :token_hash
+               AND (sessions.expires_at IS NULL OR sessions.expires_at > NOW())
              LIMIT 1'
         );
         $statement->execute(['token_hash' => hash('sha256', $token)]);

@@ -13,12 +13,13 @@ I-start ang **MySQL** sa XAMPP. Sa phpMyAdmin:
 1. Gumawa ng bagong, hiwalay na database na `technosh_data_ojt_sample`. Huwag gamitin ang database na may existing data.
 2. Piliin ito at i-import ang `technosh_data_ojt_sample.sql`. Nasa file ang schema at synthetic sample rows, kasama ang `audit_logs`; walang live data.
 
-Sample admin login sa bagong database:
+Sample logins sa bagong database:
 
-- Email: `ojt-admin@example.test` o `ojt-admin2@example.test`
+- Admin email: `ojt-admin@example.test`
+- Editor email: `ojt-editor@example.test`
 - Password: `OjtDemo123!`
 
-Demo credentials lang ang mga ito. Palitan ang password bago ilagay ang API online. Kung ang database mo ay naka-setup na at wala pa itong `audit_logs`, patakbuhin nang isang beses ang `migrations/002_create_audit_logs.sql` sa database na iyon; huwag i-import ang sample dump sa database na may existing tables.
+Demo credentials lang ang mga ito. Palitan ang password bago ilagay ang API online. Kung ginagamit mo na ang database at gusto mong magdagdag ng hiwalay na editor account, patakbuhin ang `migrations/004_add_demo_editor_user.sql` sa phpMyAdmin. Idinadagdag nito ang `ojt-editor@example.test` bilang editor at hindi nito binabago ang role ng kasalukuyang users. Kung wala pa ang `audit_logs`, patakbuhin din nang isang beses ang `migrations/002_create_audit_logs.sql`; huwag i-import ang sample dump sa database na may existing tables.
 
 ## 2. Patakbuhin sa local computer
 
@@ -28,7 +29,7 @@ Buksan ang PowerShell sa project root. Itakda ang database at pinapayagang front
 $env:DB_NAME = "technosh_data_ojt_sample"
 $env:DB_USER = "root"
 $env:DB_PASSWORD = ""
-$env:CORS_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+$env:CORS_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
 & "C:\xampp\php\php.exe" -S 127.0.0.1:8000 index.php
 ```
 
@@ -38,7 +39,7 @@ Kung may password ang MySQL `root`, ilagay ito sa `DB_PASSWORD`. Panatilihing bu
 
 CORS ang pahintulot na kailangan ng browser kapag frontend at API ay nasa magkaibang origin. Ang origin ay protocol, hostname, at port; halimbawa `http://localhost:5173`. Hindi kasama ang path gaya ng `/login`.
 
-- Default local origins: ports `3000`, `5173`, at `5500` para sa `localhost` at `127.0.0.1`.
+- Default local origins: ports `3000`, `5173`, `5174`, at `5500` para sa `localhost` at `127.0.0.1`.
 - Para sa ibang local port, idagdag ito sa `CORS_ALLOWED_ORIGINS`, pinaghiwalay ng kuwit.
 - Sa production, itakda ang variable sa eksaktong frontend origin, halimbawa `https://ojt-frontend.example.com`. Huwag gumamit ng `*` para sa protected API.
 - Pinapayagan ng API ang `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, at `OPTIONS`; pinapayagan din ang `Content-Type` at `Authorization` headers.
@@ -83,11 +84,13 @@ Ipadala ang token sa bawat protected request:
 Authorization: Bearer <token>
 ```
 
-Karaniwang valid ang token nang 12 oras; 30 araw kung `remember_me: true`. Ang `POST /api/logout` ay nagtatanggal ng session. Kapag walang token, invalid, o expired ang token, HTTP `401 Unauthorized` ang sagot.
+Karaniwang valid ang token nang 12 oras. Kapag `remember_me: true` ang login, permanenteng walang automatic expiry ang admin token (`expires_at: null`); 30 araw naman ang editor token. Ang `POST /api/logout` ay nagtatanggal ng session at nagre-revoke ng token. Kapag walang token, invalid, o expired ang token, HTTP `401 Unauthorized` ang sagot. Ituring na password ang permanent admin token: huwag ibahagi, at mag-logout para bawiin ito.
+
+Kung mayroon nang database, patakbuhin nang isang beses ang `migrations/003_allow_non_expiring_admin_sessions.sql` bago mag-login gamit ang permanent admin session. Sa bagong sample database, nullable na ang `sessions.expires_at` sa sample SQL.
 
 ## 5. Mga endpoint at database tables
 
-Maliban sa `POST /api/login`, kailangan ng valid bearer token ang lahat ng endpoint. Ang `admin` at `editor` ay puwedeng gumamit ng CRUD endpoints; may dagdag na limitasyon ang internal/admin data sa ibaba.
+Kailangan ng valid bearer token ang lahat ng admin endpoint maliban sa `POST /api/login`. Ang `admin` at `editor` ay puwedeng gumamit ng CRUD endpoints; may dagdag na limitasyon ang internal/admin data sa ibaba. Para sa pampublikong website, gamitin lamang ang nakahiwalay at read-only na `/api/public/...` endpoints.
 
 | Database table | API path | Paraan | Access |
 | --- | --- | --- | --- |
@@ -97,13 +100,27 @@ Maliban sa `POST /api/login`, kailangan ng valid bearer token ang lahat ng endpo
 | `gallery_images` | `/api/gallery-images` | GET, POST, PUT, PATCH, DELETE | Admin/editor |
 | `service_images` | `/api/service-images` | GET, POST, PUT, PATCH, DELETE | Admin/editor |
 | `social_reels` | `/api/social-reels` | GET, POST, PUT, PATCH, DELETE | Admin/editor |
-| `users` | `/api/users` | GET lang | Admin; hindi kasama ang `password_hash` |
+| `users` | `/api/users` | GET, POST | Admin; hindi kasama ang `password_hash` |
 | `visitor_events` | `/api/visitor-events` | GET lang | Admin |
 | `visitor_sessions` | `/api/visitor-sessions` | GET lang | Admin |
 | `audit_logs` | `/api/audit-logs` | GET lang | Admin |
 | `sessions` | Walang direktang API endpoint | Ginagamit lang ng login/authentication | Hindi inilalantad; naglalaman ng token hashes |
 
+Mga pampublikong read-only endpoint na walang token:
+
+| Data | API path | Filter / fields |
+| --- | --- | --- |
+| Services | `/api/public/services`, `/api/public/services/{slug}` | `slug`, `title`, `summary`, `hero_image_url` |
+| Service images | `/api/public/service-images`, `/api/public/service-images/{id}` | Images na nakakabit sa service |
+| Gallery | `/api/public/gallery-images`, `/api/public/gallery-images/{id}` | Published images lang |
+| Social reels | `/api/public/social-reels` | Published reels lang |
+| Org chart | `/api/public/employees`, `/api/public/employees/{employee_id}` | Active, non-deleted employees; walang address, emergency contact, o signature |
+
+Gamitin ang public paths na ito sa public frontend; huwag gamitin ang admin CRUD paths o mag-embed ng admin token sa browser. Ang `content_sections` ay admin-protected pa rin dahil wala itong publishing flag na makapagsasabi kung aling sections ang ligtas ilantad sa publiko.
+
 Para sa isang record, idagdag ang ID sa path, halimbawa `GET /api/gallery-images/gallery-1`. Ang `id` ng gallery images at social reels ay string na kailangang ipadala sa create request. Kailangang umiral muna ang service bago gumawa ng `service_image` na tumutukoy sa `service_slug` nito.
+
+Admin lamang ang maaaring gumawa ng user gamit ang `POST /api/users` at JSON na may `email`, `password`, at `role` (`admin` o `editor`). Ang `role` ay default na `editor` kapag hindi ipinadala. Dapat 12-72 bytes ang password at may lowercase, uppercase, numero, at special character. Naka-hash ang password bago i-save; hindi ito ibinabalik sa response. Itinatala rin ang paggawa ng account sa `audit_logs`.
 
 Ang `/` at `/api/` ay nangangailangan din ng token. Ang `GET` request ay walang JSON body. Para sa `POST`, `PUT`, at `PATCH`, magpadala ng JSON at `Content-Type: application/json`. Sa `DELETE`, gamitin ang ID sa URL. Kapag hindi admin ang token at admin-only ang resource, HTTP `403` ang sagot.
 
