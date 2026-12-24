@@ -48,7 +48,9 @@ Admin-only, read-only:
 For regular resources use GET /api/{resource}, GET /api/{resource}/{id},
 POST /api/{resource}, PUT or PATCH /api/{resource}/{id}, and
 DELETE /api/{resource}/{id}. POST/PUT/PATCH requests send JSON with
-Content-Type: application/json. DELETE uses the record id in the URL.
+Content-Type: application/json, except POST /api/service-images which
+accepts multipart/form-data with an image file. DELETE uses the record id
+in the URL.
 
 RESOURCE FIELDS
 - services: slug, title, summary, hero_image_url
@@ -56,12 +58,18 @@ RESOURCE FIELDS
   reports_to_employee_id, address, emergency_contact_name,
   emergency_contact_number, photo_url, signature_url, status
 - content-sections: section_key, title, body_json, body_text
-- gallery-images: id (string), title, location, image_url, alt_text,
-  sort_order, is_featured, is_hero, is_published
-- service-images: service_slug, image_url, alt_text, caption, sort_order
+- gallery-images: id (generated when omitted), title, location, image_url,
+  alt_text, sort_order, is_featured, is_hero, is_published
+- service-images: service_slug, image (file), alt_text, caption, sort_order
 - social-reels: id (string), title, href, sort_order, is_published
 
-Image fields currently store URLs/paths only. There is no file-upload API endpoint. Do not implement an upload request to this API unless a separate upload service already exists in the admin project.
+For POST /api/service-images, send a JPEG, PNG, GIF, or WebP file (up to 10 MB) in the `image` form field and the matching existing `service_slug`. The API saves it under uploads/services/ and sets image_url to the saved path. Do not set Content-Type manually when using browser FormData. Other image fields continue to accept URLs/paths.
+
+For POST /api/gallery-images, send a JPEG, PNG, GIF, or WebP file (up to 10 MB) in the `image` form field, plus `title`; `alt_text`, `is_featured`, and `is_published` are optional. The API generates `id` and `sort_order`, stores the image under uploads/gallery/, and sets image_url. Omitted `location` and `is_hero` use their database defaults. Do not set Content-Type manually when using browser FormData.
+
+To replace a gallery image file, send `POST /api/gallery-images/{id}` with multipart `image` and any writable gallery fields that need updating. The API removes the prior managed gallery upload after the database update succeeds.
+
+For employee photo uploads, send `POST /api/employees` with employee fields and an image file in the `image` form field. To replace a photo, send `POST /api/employees/{id}` with the same multipart fields. The API stores photos under uploads/employees/ and sets `photo_url`; do not include `signature_url` from the admin form.
 
 Do not send database-managed fields such as created_at or updated_at in POST, PUT, or PATCH bodies. The database creates/updates these timestamps automatically. When submitting a row object from a table or form, build a payload containing only the writable fields listed above.
 

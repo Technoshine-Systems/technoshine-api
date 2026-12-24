@@ -61,7 +61,7 @@ CONTENT FIELDS
 - social-reels: id, title, href, sort_order, is_published
 - employees: employee_id, name, position, department, org_group, reports_to_employee_id, photo_url, status, and related profile fields
 - created_at and updated_at are database-managed response fields. Never include them in write request bodies.
-- The API stores image URLs/paths only; it has no image-upload endpoint.
+- Service images can be uploaded through the authenticated `POST /api/service-images` endpoint using multipart form data (`service_slug` and `image`). The API stores files under `uploads/services/` and serves them at `GET /uploads/services/{filename}`. Resolve these `uploads/` paths against the configured API base URL; other image paths may belong to the frontend's public assets.
 
 CORS
 - The API allows common local frontend origins on ports 3000, 5173, 5174, and 5500 for both localhost and 127.0.0.1.

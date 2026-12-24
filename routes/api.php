@@ -6,6 +6,7 @@ require_once __DIR__ . '/../controllers/AuditLogController.php';
 require_once __DIR__ . '/../controllers/PublicContentController.php';
 require_once __DIR__ . '/../controllers/ResourceController.php';
 require_once __DIR__ . '/../controllers/UserController.php';
+require_once __DIR__ . '/../helpers/ServiceImageUpload.php';
 require_once __DIR__ . '/../middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../models/Service.php';
 require_once __DIR__ . '/../models/Employee.php';
@@ -17,8 +18,44 @@ require_once __DIR__ . '/../models/VisitorEvent.php';
 require_once __DIR__ . '/../models/VisitorSession.php';
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-$path = is_string($path) ? rtrim($path, '/') : '';
+$path = is_string($path) ? $path : '';
+$requestPath = $path;
+$scriptDirectory = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
+$basePath = $scriptDirectory === '/' || $scriptDirectory === '.'
+    ? ''
+    : rtrim($scriptDirectory, '/');
+if ($basePath !== ''
+    && ($path === $basePath || strncmp($path, $basePath . '/', strlen($basePath) + 1) === 0)) {
+    $path = substr($path, strlen($basePath));
+}
+$path = rtrim($path, '/');
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+$serviceImageTypes = [
+    'jpg' => 'image/jpeg',
+    'png' => 'image/png',
+    'gif' => 'image/gif',
+    'webp' => 'image/webp',
+];
+$serviceImageMatches = [];
+if (in_array($method, ['GET', 'HEAD'], true)
+    && preg_match('#(?:^|/)uploads/(services|gallery|employees)/([a-f0-9]{32})\.(jpg|png|gif|webp)$#', $requestPath, $serviceImageMatches) === 1) {
+    $collection = $serviceImageMatches[1];
+    $fileName = $serviceImageMatches[2] . '.' . $serviceImageMatches[3];
+    $imagePath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads'
+        . DIRECTORY_SEPARATOR . $collection . DIRECTORY_SEPARATOR . $fileName;
+    if (!is_file($imagePath) || !is_readable($imagePath)) {
+        throw new ApiException('Uploaded image not found.', 404);
+    }
+
+    header('Content-Type: ' . $serviceImageTypes[$serviceImageMatches[3]]);
+    header('Content-Length: ' . filesize($imagePath));
+    header('X-Content-Type-Options: nosniff');
+    if ($method === 'GET') {
+        readfile($imagePath);
+    }
+    exit;
+}
+
 $isLoginRoute = $path === '/api/login';
 $isLogoutRoute = $path === '/api/logout';
 $isRootRoute = $path === '' || $path === '/api';
@@ -231,11 +268,131 @@ if ($id !== null && $method === 'GET') {
 }
 
 if ($id === null && $method === 'POST') {
+    if ($resource === 'service-images') {
+        $upload = ServiceImageUpload::store($_FILES['image'] ?? null);
+        $data = $_POST;
+        $data['image_url'] = $upload['image_url'];
+
+        try {
+            $record = $controller->store($data);
+        } catch (Throwable $exception) {
+            if (is_file($upload['absolute_path']) && !unlink($upload['absolute_path'])) {
+                error_log('Failed to remove service image after database save failed: ' . $upload['absolute_path']);
+            }
+            throw $exception;
+        }
+
+        respond(['data' => $record], 201, 'Service image created successfully');
+    }
+
+    if ($resource === 'gallery-images') {
+        $upload = ServiceImageUpload::store($_FILES['image'] ?? null, 'gallery');
+        $data = $_POST;
+        $data['image_url'] = $upload['image_url'];
+
+        try {
+            $record = $controller->store($data);
+        } catch (Throwable $exception) {
+            if (!ServiceImageUpload::removeManaged($upload['image_url'])) {
+                error_log('Failed to remove gallery image after database save failed: ' . $upload['absolute_path']);
+            }
+            throw $exception;
+        }
+
+        respond(['data' => $record], 201, 'Gallery image created successfully');
+    }
+
+    if ($resource === 'employees' && isset($_FILES['image'])) {
+        $upload = ServiceImageUpload::store($_FILES['image'], 'employees');
+        $data = $_POST;
+        $data['photo_url'] = $upload['image_url'];
+
+        try {
+            $record = $controller->store($data);
+        } catch (Throwable $exception) {
+            if (!ServiceImageUpload::removeManaged($upload['image_url'])) {
+                error_log('Failed to remove employee photo after database save failed: ' . $upload['absolute_path']);
+            }
+            throw $exception;
+        }
+
+        respond(['data' => $record], 201, 'Employee created successfully');
+    }
+
     respond(
         ['data' => $controller->store(requestJson())],
         201,
         $resourceModels[$resource]['name'] . ' created successfully'
     );
+}
+
+if ($resource === 'service-images' && $id !== null && $method === 'POST') {
+    $recordId = rawurldecode($id);
+    $existingRecord = $controller->show($recordId);
+    $upload = ServiceImageUpload::store($_FILES['image'] ?? null);
+    $data = $_POST;
+    $data['image_url'] = $upload['image_url'];
+
+    try {
+        $record = $controller->update($recordId, $data);
+    } catch (Throwable $exception) {
+        if (is_file($upload['absolute_path']) && !unlink($upload['absolute_path'])) {
+            error_log('Failed to remove replacement service image after database update failed: ' . $upload['absolute_path']);
+        }
+        throw $exception;
+    }
+
+    if (!ServiceImageUpload::removeManaged((string)($existingRecord['image_url'] ?? ''))) {
+        error_log('Failed to remove replaced service image: ' . (string)$existingRecord['image_url']);
+    }
+
+    respond(['data' => $record], 200, 'Service image updated successfully');
+}
+
+if ($resource === 'gallery-images' && $id !== null && $method === 'POST') {
+    $recordId = rawurldecode($id);
+    $existingRecord = $controller->show($recordId);
+    $upload = ServiceImageUpload::store($_FILES['image'] ?? null, 'gallery');
+    $data = $_POST;
+    $data['image_url'] = $upload['image_url'];
+
+    try {
+        $record = $controller->update($recordId, $data);
+    } catch (Throwable $exception) {
+        if (!ServiceImageUpload::removeManaged($upload['image_url'])) {
+            error_log('Failed to remove replacement gallery image after database update failed: ' . $upload['absolute_path']);
+        }
+        throw $exception;
+    }
+
+    if (!ServiceImageUpload::removeManaged((string)($existingRecord['image_url'] ?? ''))) {
+        error_log('Failed to remove replaced gallery image: ' . (string)$existingRecord['image_url']);
+    }
+
+    respond(['data' => $record], 200, 'Gallery image updated successfully');
+}
+
+if ($resource === 'employees' && $id !== null && $method === 'POST') {
+    $recordId = rawurldecode($id);
+    $existingRecord = $controller->show($recordId);
+    $upload = ServiceImageUpload::store($_FILES['image'] ?? null, 'employees');
+    $data = $_POST;
+    $data['photo_url'] = $upload['image_url'];
+
+    try {
+        $record = $controller->update($recordId, $data);
+    } catch (Throwable $exception) {
+        if (!ServiceImageUpload::removeManaged($upload['image_url'])) {
+            error_log('Failed to remove replacement employee photo after database update failed: ' . $upload['absolute_path']);
+        }
+        throw $exception;
+    }
+
+    if (!ServiceImageUpload::removeManaged((string)($existingRecord['photo_url'] ?? ''))) {
+        error_log('Failed to remove replaced employee photo: ' . (string)$existingRecord['photo_url']);
+    }
+
+    respond(['data' => $record], 200, 'Employee updated successfully');
 }
 
 if ($id !== null && ($method === 'PUT' || $method === 'PATCH')) {

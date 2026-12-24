@@ -15,4 +15,19 @@ final class GalleryImage extends ResourceModel
             ['id', 'title', 'image_url']
         );
     }
+
+    public function create(array $data): array
+    {
+        if (!isset($data['id']) || $data['id'] === '') {
+            $data['id'] = 'gallery-' . bin2hex(random_bytes(12));
+        }
+        if (!array_key_exists('sort_order', $data)) {
+            $statement = $this->db->query(
+                'SELECT COALESCE(MAX(sort_order), 0) + 1 FROM gallery_images'
+            );
+            $data['sort_order'] = (int)$statement->fetchColumn();
+        }
+
+        return parent::create($data);
+    }
 }
