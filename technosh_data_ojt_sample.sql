@@ -8,7 +8,7 @@ CREATE TABLE `users` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `email` varchar(190) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
-  `role` enum('admin','editor') NOT NULL DEFAULT 'admin',
+  `role` enum('admin','editor','superadmin') NOT NULL DEFAULT 'admin',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),

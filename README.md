@@ -72,7 +72,8 @@ Content-Type: application/json
 ```json
 {
   "email": "ojt-admin@example.test",
-  "password": "ilagay-ang-password"
+  "password": "ilagay-ang-password",
+  "remember_me": true
 }
 ```
 
@@ -84,13 +85,15 @@ Ipadala ang token sa bawat protected request:
 Authorization: Bearer <token>
 ```
 
-Karaniwang valid ang token nang 12 oras. Kapag `remember_me: true` ang login, permanenteng walang automatic expiry ang admin token (`expires_at: null`); 30 araw naman ang editor token. Ang `POST /api/logout` ay nagtatanggal ng session at nagre-revoke ng token. Kapag walang token, invalid, o expired ang token, HTTP `401 Unauthorized` ang sagot. Ituring na password ang permanent admin token: huwag ibahagi, at mag-logout para bawiin ito.
+Karaniwang valid ang token nang 12 oras. Kapag `remember_me: true` ang login, permanenteng walang automatic expiry ang admin at superadmin token (`expires_at: null`); 30 araw naman ang editor token. Ang `POST /api/logout` ay nagtatanggal ng session at nagre-revoke ng token. Kapag walang token, invalid, o expired ang token, HTTP `401 Unauthorized` ang sagot. Ituring na password ang permanent admin token: huwag ibahagi, at mag-logout para bawiin ito.
+
+Ang PHP administrator portal ay nasa `/administrator/login`. Ginagamit nito ang parehong `POST /api/login` at MySQL `users` table, kasama ang `administrator_portal: true`; superadmin lang ang maaaring mag-login sa portal. Ang `/administrator/dashboard` at `GET /api/dashboard` ay para rin lamang sa superadmin. Ipinapatupad ng API ang role check at nagbabalik ng `403` sa ibang roles. Gumamit ng account na may `role = 'superadmin'` sa aktuwal na database.
 
 Kung mayroon nang database, patakbuhin nang isang beses ang `migrations/003_allow_non_expiring_admin_sessions.sql` bago mag-login gamit ang permanent admin session. Sa bagong sample database, nullable na ang `sessions.expires_at` sa sample SQL.
 
 ## 5. Mga endpoint at database tables
 
-Kailangan ng valid bearer token ang lahat ng admin endpoint maliban sa `POST /api/login`. Ang `admin` at `editor` ay puwedeng gumamit ng CRUD endpoints; may dagdag na limitasyon ang internal/admin data sa ibaba. Para sa pampublikong website, gamitin lamang ang nakahiwalay at read-only na `/api/public/...` endpoints.
+Kailangan ng valid bearer token ang lahat ng admin endpoint maliban sa `POST /api/login`. Ang `admin` at `editor` ay puwedeng gumamit ng CRUD endpoints; ang admin-only data ay para sa admin at superadmin. Ang administrator portal/dashboard ay para lamang sa superadmin. Para sa pampublikong website, gamitin lamang ang nakahiwalay at read-only na `/api/public/...` endpoints.
 
 | Database table | API path | Paraan | Access |
 | --- | --- | --- | --- |

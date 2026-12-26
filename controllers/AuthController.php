@@ -29,8 +29,12 @@ final class AuthController
             throw new ApiException('Invalid email or password.', 401);
         }
 
+        if (($data['administrator_portal'] ?? false) === true && $user['role'] !== 'superadmin') {
+            throw new ApiException('Superadmin role is required to access the administrator portal.', 403);
+        }
+
         $rememberMe = ($data['remember_me'] ?? false) === true;
-        $permanent = $rememberMe && $user['role'] === 'admin';
+        $permanent = $rememberMe && in_array($user['role'], ['admin', 'superadmin'], true);
         $token = bin2hex(random_bytes(32));
         $expiresAt = $permanent
             ? null

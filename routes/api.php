@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../controllers/AuthController.php';
 require_once __DIR__ . '/../controllers/AuditLogController.php';
+require_once __DIR__ . '/../controllers/DashboardController.php';
 require_once __DIR__ . '/../controllers/PublicContentController.php';
 require_once __DIR__ . '/../controllers/ResourceController.php';
 require_once __DIR__ . '/../controllers/UserController.php';
@@ -30,6 +31,14 @@ if ($basePath !== ''
 }
 $path = rtrim($path, '/');
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+
+$isAdministratorLoginRoute = $path === '/administrator/login';
+$isAdministratorDashboardRoute = $path === '/administrator/dashboard';
+if ($isAdministratorLoginRoute || $isAdministratorDashboardRoute) {
+    header('Content-Type: text/html; charset=utf-8');
+    require __DIR__ . '/../views/administrator.php';
+    exit;
+}
 $serviceImageTypes = [
     'jpg' => 'image/jpeg',
     'png' => 'image/png',
@@ -131,8 +140,9 @@ $resource = $isResourceRoute ? $matches[1] : '';
 $isUserRoute = $isResourceRoute && $resource === 'users';
 $isKnownResource = $isResourceRoute
     && (isset($resourceModels[$resource]) || $isUserRoute || $resource === 'audit-logs');
+$isDashboardRoute = $path === '/api/dashboard';
 
-if (!$isLoginRoute && !$isLogoutRoute && !$isRootRoute && !$isKnownResource) {
+if (!$isLoginRoute && !$isLogoutRoute && !$isRootRoute && !$isKnownResource && !$isDashboardRoute) {
     throw new ApiException('Route not found.', 404);
 }
 
@@ -163,7 +173,7 @@ if ($isRootRoute) {
                         static fn (string $resource): string => '/api/' . $resource,
                         array_keys($resourceModels)
                     ),
-                    ['/api/users', '/api/audit-logs']
+                    ['/api/users', '/api/audit-logs', '/api/dashboard']
                 ),
             ],
         ],
@@ -181,9 +191,26 @@ if ($isLogoutRoute) {
     throw new ApiException('Method not allowed for this route.', 405);
 }
 
+if ($isDashboardRoute) {
+    if ($method !== 'GET') {
+        throw new ApiException('Dashboard endpoint is read-only.', 405);
+    }
+    if ($user['role'] !== 'superadmin') {
+        throw new ApiException('Superadmin role is required for the dashboard.', 403);
+    }
+
+    $controller = new DashboardController($db);
+    respond(
+        ['data' => $controller->summary($user)],
+        200,
+        'Dashboard data fetched successfully'
+    );
+}
+
 $id = $matches[2] ?? null;
 $adminOnlyResources = ['users', 'visitor-events', 'visitor-sessions', 'audit-logs'];
-if (in_array($resource, $adminOnlyResources, true) && $user['role'] !== 'admin') {
+if (in_array($resource, $adminOnlyResources, true)
+    && !in_array($user['role'], ['admin', 'superadmin'], true)) {
     throw new ApiException('Admin role is required for this resource.', 403);
 }
 
