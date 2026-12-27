@@ -7,6 +7,7 @@ SET NAMES utf8mb4;
 CREATE TABLE `users` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `email` varchar(190) NOT NULL,
+  `name` varchar(120) DEFAULT NULL,
   `password_hash` varchar(255) NOT NULL,
   `role` enum('admin','editor','superadmin') NOT NULL DEFAULT 'admin',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -170,9 +171,44 @@ CREATE TABLE `audit_logs` (
     ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO `users` (`email`, `password_hash`, `role`) VALUES
-  ('ojt-admin@example.test', '$2y$10$Vr1RqiC8k3pu/8LQIjS7Suu7Gxqn7EgrTdq4VOhCltk6eU05WZnWm', 'admin'),
-  ('ojt-editor@example.test', '$2y$10$Vr1RqiC8k3pu/8LQIjS7Suu7Gxqn7EgrTdq4VOhCltk6eU05WZnWm', 'editor');
+CREATE TABLE `api_request_stats` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `method` varchar(10) NOT NULL,
+  `endpoint` varchar(190) NOT NULL,
+  `hit_count` bigint(20) unsigned NOT NULL DEFAULT 1,
+  `first_requested_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `last_requested_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `api_request_stats_method_endpoint_unique` (`method`,`endpoint`),
+  KEY `api_request_stats_endpoint_index` (`endpoint`),
+  KEY `api_request_stats_hit_count_index` (`hit_count`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `api_request_logs` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `method` varchar(10) NOT NULL,
+  `endpoint` varchar(190) NOT NULL,
+  `path` varchar(255) NOT NULL,
+  `status_code` smallint(5) unsigned NOT NULL,
+  `error_message` varchar(500) DEFAULT NULL,
+  `requested_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `api_request_logs_requested_at_index` (`requested_at`),
+  KEY `api_request_logs_status_code_index` (`status_code`),
+  KEY `api_request_logs_endpoint_index` (`endpoint`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `api_controls` (
+  `control_key` varchar(50) NOT NULL,
+  `is_blocked` tinyint(1) NOT NULL DEFAULT 0,
+  `message` varchar(500) NOT NULL DEFAULT '',
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`control_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `users` (`email`, `name`, `password_hash`, `role`) VALUES
+  ('ojt-admin@example.test', 'OJT Admin', '$2y$10$Vr1RqiC8k3pu/8LQIjS7Suu7Gxqn7EgrTdq4VOhCltk6eU05WZnWm', 'admin'),
+  ('ojt-editor@example.test', 'OJT Editor', '$2y$10$Vr1RqiC8k3pu/8LQIjS7Suu7Gxqn7EgrTdq4VOhCltk6eU05WZnWm', 'editor');
 
 INSERT INTO `content_sections` (`section_key`, `title`, `body_json`, `body_text`) VALUES
   ('ojt-home-hero', 'OJT Sample Home Hero', '{"headline":"Synthetic OJT sample","button_label":"Learn more"}', 'Sample content for local testing only.'),
@@ -213,3 +249,35 @@ VALUES
 INSERT INTO `audit_logs` (`user_id`, `action`, `resource`, `resource_id`) VALUES
   (1, 'deleted', 'employees', 'OJT-003'),
   (2, 'created', 'gallery-images', 'ojt-gallery-1');
+
+INSERT INTO `api_request_stats` (`method`, `endpoint`, `hit_count`) VALUES
+  ('GET', '/api/public/gallery-images', 42),
+  ('GET', '/api/services', 17),
+  ('GET', '/api/users', 9);
+
+INSERT INTO `api_request_logs` (`method`, `endpoint`, `path`, `status_code`, `error_message`) VALUES
+  ('GET', '/api/public/gallery-images', '/api/public/gallery-images', 200, NULL),
+  ('GET', '/api/users', '/api/users', 401, 'Unauthorized. Bearer token is required.'),
+  ('GET', '/api/services', '/api/services/not-found', 404, 'Service not found.');
+
+INSERT INTO `api_controls` (`control_key`, `is_blocked`, `message`) VALUES
+  ('admin', 0, ''),
+  ('admin:login', 0, ''),
+  ('admin:dashboard', 0, ''),
+  ('admin:services', 0, ''),
+  ('admin:content-sections', 0, ''),
+  ('admin:employees', 0, ''),
+  ('admin:gallery-images', 0, ''),
+  ('admin:service-images', 0, ''),
+  ('admin:social-reels', 0, ''),
+  ('admin:visitor-events', 0, ''),
+  ('admin:visitor-sessions', 0, ''),
+  ('admin:users', 0, ''),
+  ('admin:audit-logs', 0, ''),
+  ('admin:api-logs', 0, ''),
+  ('public', 0, ''),
+  ('public:services', 0, ''),
+  ('public:service-images', 0, ''),
+  ('public:gallery-images', 0, ''),
+  ('public:social-reels', 0, ''),
+  ('public:employees', 0, '');

@@ -53,6 +53,13 @@ RESPONSE AND ERROR HANDLING
 - A 401 means authentication is missing/invalid; a 403 means the authenticated account lacks permission. Do not treat either response as an empty successful result.
 - Handle loading, empty, network/API-offline, and error states using the frontend's existing UI conventions.
 
+MAINTENANCE / BLOCKED PUBLIC ENDPOINTS
+- The superadmin can block all public endpoints or each public endpoint individually (for example /api/public/services only) and can set a custom maintenance message.
+- A blocked public endpoint returns HTTP 503 with JSON containing: error and description (the custom maintenance message), status "error", maintenance: true, and control (for example "public:services"). It may also include a Retry-After: 300 header.
+- When an API client receives 503 with maintenance: true, treat it as an intentional maintenance state, not as a network outage or empty content. Show a clear maintenance UI and display error or description as plain text (escape it; support line breaks). Do not silently render fake or empty website content, and do not retry every second; offer a manual retry and/or retry after a sensible delay.
+- Different public endpoints can be blocked independently, so handle 503 per request: /api/public/services may be under maintenance while /api/public/gallery-images still returns 200.
+- Direct browser navigation to a blocked /api/public/* URL (Accept: text/html) returns an HTML maintenance page with HTTP 503, Retry-After: 300, and the custom message.
+
 CONTENT FIELDS
 - content-sections: section_key, title, body_json, body_text
 - services: slug, title, summary, hero_image_url

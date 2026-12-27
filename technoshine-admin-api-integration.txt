@@ -39,7 +39,7 @@ General admin/editor CRUD:
 - /api/social-reels      -> social_reels
 
 Admin-only, read-only:
-- /api/users             -> returns user id, email, role, timestamps; never expects/exposes password hashes
+- /api/users             -> returns user id, email, name, role, timestamps; never expects/exposes password hashes
 - /api/visitor-events
 - /api/visitor-sessions
 - /api/audit-logs         -> latest 200 audit records

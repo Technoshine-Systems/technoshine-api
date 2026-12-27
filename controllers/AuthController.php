@@ -10,7 +10,7 @@ final class AuthController
         $this->db = $db;
     }
 
-    public function login(array $data): array
+    public function login(array $data, ?callable $beforeSession = null): array
     {
         $email = $data['email'] ?? null;
         $password = $data['password'] ?? null;
@@ -20,7 +20,7 @@ final class AuthController
         }
 
         $statement = $this->db->prepare(
-            'SELECT id, email, password_hash, role FROM users WHERE email = :email LIMIT 1'
+            'SELECT id, email, name, password_hash, role FROM users WHERE email = :email LIMIT 1'
         );
         $statement->execute(['email' => $email]);
         $user = $statement->fetch();
@@ -31,6 +31,10 @@ final class AuthController
 
         if (($data['administrator_portal'] ?? false) === true && $user['role'] !== 'superadmin') {
             throw new ApiException('Superadmin role is required to access the administrator portal.', 403);
+        }
+
+        if ($beforeSession !== null) {
+            $beforeSession($user);
         }
 
         $rememberMe = ($data['remember_me'] ?? false) === true;
@@ -57,6 +61,7 @@ final class AuthController
             'permanent' => $permanent,
             'user' => [
                 'id' => (int) $user['id'],
+                'name' => $user['name'] ?? null,
                 'email' => $user['email'],
                 'role' => $user['role'],
             ],
@@ -69,7 +74,17 @@ final class AuthController
             throw new ApiException('Bearer token is required.', 401);
         }
 
-        $statement = $this->db->prepare('DELETE FROM sessions WHERE token_hash = :token_hash');
-        $statement->execute(['token_hash' => hash('sha256', $token)]);
+        $tokenHash = hash('sha256', $token);
+        $statement = $this->db->prepare(
+            'SELECT user_id FROM sessions WHERE token_hash = :token_hash LIMIT 1'
+        );
+        $statement->execute(['token_hash' => $tokenHash]);
+        $userId = $statement->fetchColumn();
+        if ($userId === false) {
+            throw new ApiException('Unauthorized. Bearer token is invalid or expired.', 401);
+        }
+
+        $delete = $this->db->prepare('DELETE FROM sessions WHERE user_id = :user_id');
+        $delete->execute(['user_id' => $userId]);
     }
 }
