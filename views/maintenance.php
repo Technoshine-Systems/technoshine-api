@@ -14,6 +14,7 @@ $displayMessage = isset($maintenanceMessage) && trim($maintenanceMessage) !== ''
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/png" href="/icon.png">
     <title>Maintenance - TechnoShine</title>
     <script>
     (function () {
@@ -72,9 +73,7 @@ $displayMessage = isset($maintenanceMessage) && trim($maintenanceMessage) !== ''
             padding: 36px 34px 32px; text-align: center; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
             transition: background .3s ease, border-color .3s ease, box-shadow .3s ease; }
         .brand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 26px; }
-        .brand-mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
-            color: #fff; background: linear-gradient(135deg, #3b9dff, #1677ff 55%, #0b5fe0);
-            font-weight: 800; font-size: 20px; box-shadow: 0 8px 20px rgba(22,119,255,.35); }
+        .brand-mark { width: 44px; height: 44px; object-fit: contain; }
         .brand-text { display: flex; flex-direction: column; line-height: 1.25; text-align: left; }
         .brand-text strong { font-size: 17px; }
         .brand-text span { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
@@ -114,7 +113,7 @@ $displayMessage = isset($maintenanceMessage) && trim($maintenanceMessage) !== ''
     </button>
     <section class="maintenance-card">
         <div class="brand">
-            <div class="brand-mark">TS</div>
+            <img class="brand-mark" src="/icon.png" alt="">
             <div class="brand-text"><strong>TechnoShine</strong><span>Service Status</span></div>
         </div>
         <div class="maintenance-icon" aria-hidden="true">

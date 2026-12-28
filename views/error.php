@@ -9,6 +9,7 @@ $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/png" href="/icon.png">
     <title><?php echo $e($error['status_text']); ?> - TechnoShine</title>
     <script>
     (function () {
@@ -69,9 +70,7 @@ $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
             padding: 34px 34px 30px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
             transition: background .3s ease, border-color .3s ease, box-shadow .3s ease; }
         .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-        .brand-mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
-            color: #fff; background: linear-gradient(135deg, #3b9dff, #1677ff 55%, #0b5fe0);
-            font-weight: 800; font-size: 20px; box-shadow: 0 8px 20px rgba(22,119,255,.35); }
+        .brand-mark { width: 44px; height: 44px; object-fit: contain; }
         .brand-text { display: flex; flex-direction: column; line-height: 1.25; }
         .brand-text strong { font-size: 17px; }
         .brand-text span { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
@@ -119,7 +118,7 @@ $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, '
     </button>
     <section class="error-card">
         <div class="brand">
-            <div class="brand-mark">TS</div>
+            <img class="brand-mark" src="/icon.png" alt="">
             <div class="brand-text"><strong>TechnoShine</strong><span>Error Report</span></div>
         </div>
         <div class="error-code"><?php echo $e((string) $error['code']); ?></div>
