@@ -395,7 +395,7 @@ CREATE TABLE `users` (
   `email` varchar(190) NOT NULL,
   `name` varchar(120) DEFAULT NULL,
   `password_hash` varchar(255) NOT NULL,
-  `role` enum('admin','editor','superadmin') NOT NULL DEFAULT 'admin',
+  `role` enum('admin','editor','superadmin','product_manager','product_encoder','viewer') NOT NULL DEFAULT 'admin',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),

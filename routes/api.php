@@ -18,6 +18,7 @@ require_once __DIR__ . '/../middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../models/Service.php';
 require_once __DIR__ . '/../models/Employee.php';
 require_once __DIR__ . '/../models/ContentSection.php';
+require_once __DIR__ . '/../models/ProductResource.php';
 require_once __DIR__ . '/../models/GalleryImage.php';
 require_once __DIR__ . '/../models/ServiceImage.php';
 require_once __DIR__ . '/../models/SocialReel.php';
@@ -61,7 +62,8 @@ $isAdministratorLoginRoute = $path === '/administrator/login';
 $isAdministratorDashboardRoute = preg_match(
     '#^/administrator/dashboard(?:/(?:services|content-sections|employees|gallery-images|service-images|social-reels|audit-logs|users|api-logs|api-controls))?$#',
     $path
-) === 1;
+) === 1 || (str_starts_with($path, '/administrator/dashboard/')
+    && isset(ProductResource::TABLES[substr($path, strlen('/administrator/dashboard/'))]));
 if ($isAdministratorLoginRoute || $isAdministratorDashboardRoute) {
     header('Content-Type: text/html; charset=utf-8');
     require __DIR__ . '/../views/administrator.php';
@@ -206,9 +208,12 @@ $isResourceRoute = preg_match(
     $matches
 ) === 1;
 $resource = $isResourceRoute ? $matches[1] : '';
+$isProductRoute = isset(ProductResource::TABLES[$resource]);
+$isSessionRoute = $path === '/api/me';
 $isUserRoute = $isResourceRoute && $resource === 'users';
 $isKnownResource = $isResourceRoute
-    && (isset($resourceModels[$resource]) || $isUserRoute || $resource === 'audit-logs' || $resource === 'api-logs');
+    && (isset($resourceModels[$resource]) || $isProductRoute || $isSessionRoute || $isUserRoute
+        || $resource === 'audit-logs' || $resource === 'api-logs');
 $isDashboardRoute = $path === '/api/dashboard';
 $isSystemControlsRoute = $path === '/api/system-controls';
 
@@ -221,6 +226,8 @@ if ($isDashboardRoute) {
     $adminControlKey = 'admin:audit-logs';
 } elseif ($resource === 'api-logs') {
     $adminControlKey = 'admin:api-logs';
+} elseif ($isProductRoute) {
+    $adminControlKey = 'admin:products';
 } elseif ($isResourceRoute && isset($resourceModels[$resource])) {
     $adminControlKey = 'admin:' . $resource;
 }
@@ -288,6 +295,17 @@ if ($adminControlKey !== null) {
 
 $user = AuthMiddleware::requireUser($db);
 
+if ($isSessionRoute) {
+    if ($method !== 'GET') {
+        throw new ApiException('Method not allowed.', 405);
+    }
+    respond(['data' => $user], 200, 'Current account fetched successfully');
+}
+
+if (!$isLogoutRoute) {
+    AuthMiddleware::requireWorkspaceAccess($user['role'], $isProductRoute, $method);
+}
+
 if ($isRootRoute) {
     respond(
         [
@@ -346,10 +364,45 @@ if ($isDashboardRoute) {
 }
 
 $id = $matches[2] ?? null;
+if ($isProductRoute) {
+    ProductResource::requireAction($resource, $method, $id);
+    $controller = new ResourceController(
+        $db,
+        new ProductResource($db, $resource),
+        ProductResource::TABLES[$resource]['name'],
+        $resource,
+        (int) $user['id']
+    );
+    if ($method === 'GET') {
+        respond(['data' => $id === null ? $controller->index() : $controller->show(rawurldecode($id))]);
+    }
+    try {
+        if ($method === 'POST') {
+            respond(['data' => $controller->store(requestJson())], 201, 'Product record created.');
+        }
+        respond(['data' => $controller->update(rawurldecode($id), requestJson())], 200, 'Product record updated.');
+    } catch (PDOException $exception) {
+        $code = $exception->errorInfo[1] ?? null;
+        if ($code === 1062) {
+            throw new ApiException('This product record already exists.', 409);
+        }
+        if ($code === 1452) {
+            throw new ApiException('Choose an existing category, product code or variant slug.', 400);
+        }
+        if (in_array($code, [1048, 1264, 1292, 1406, 3819, 4025], true)) {
+            throw new ApiException('Check the product values, dates and field lengths.', 400);
+        }
+        throw $exception;
+    }
+}
+
 $adminOnlyResources = ['users', 'visitor-events', 'visitor-sessions', 'audit-logs', 'api-logs'];
-if (in_array($resource, $adminOnlyResources, true)
-    && !in_array($user['role'], ['admin', 'superadmin'], true)) {
-    throw new ApiException('Admin role is required for this resource.', 403);
+if (in_array($resource, $adminOnlyResources, true)) {
+    if (!in_array($user['role'], ['admin', 'superadmin'], true)) {
+        throw new ApiException('Admin role is required for this resource.', 403);
+    }
+} else {
+    AuthMiddleware::requireContentAccess($user['role'], $method, $id);
 }
 
 if ($isUserRoute) {

@@ -6,6 +6,14 @@ require_once __DIR__ . '/../models/AuditLogModel.php';
 
 final class UserController
 {
+    public const CREATABLE_ROLES = [
+        'admin' => 'Admin',
+        'editor' => 'Editor',
+        'product_manager' => 'Product Manager',
+        'product_encoder' => 'Product Encoder',
+        'viewer' => 'Viewer',
+    ];
+
     private PDO $db;
     private UserModel $users;
 
@@ -44,7 +52,7 @@ final class UserController
         $name = $data['name'] ?? null;
         $email = $data['email'] ?? null;
         $password = $data['password'] ?? null;
-        $role = $data['role'] ?? 'editor';
+        $role = array_key_exists('role', $data) ? $data['role'] : 'editor';
 
         if ($name !== null) {
             if (!is_string($name)) {
@@ -62,7 +70,7 @@ final class UserController
             || strlen(trim($email)) > 190) {
             throw new ApiException('A valid email address is required.', 400);
         }
-        if (!is_string($password) || strlen($password) < 12 || strlen($password) > 72
+        if (!is_string($password) || strlen($password) < 12 || strlen($password) > 72 || str_contains($password, "\0")
             || preg_match('/[a-z]/', $password) !== 1
             || preg_match('/[A-Z]/', $password) !== 1
             || preg_match('/\d/', $password) !== 1
@@ -72,8 +80,8 @@ final class UserController
                 400
             );
         }
-        if (!is_string($role) || !in_array($role, ['admin', 'editor'], true)) {
-            throw new ApiException('Role must be admin or editor.', 400);
+        if (!is_string($role) || !isset(self::CREATABLE_ROLES[$role])) {
+            throw new ApiException('Role must be one of: ' . implode(', ', array_keys(self::CREATABLE_ROLES)) . '.', 400);
         }
 
         $this->db->beginTransaction();

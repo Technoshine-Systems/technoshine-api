@@ -23,6 +23,11 @@ abstract class ResourceModel
         $this->requiredFields = $requiredFields;
     }
 
+    public function recordId(array $record): string
+    {
+        return (string) $record[$this->primaryKey];
+    }
+
     public function all(): array
     {
         $statement = $this->db->query(

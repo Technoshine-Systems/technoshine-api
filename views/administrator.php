@@ -1,8 +1,5 @@
 <?php
-$isDashboard = preg_match(
-    '#^/administrator/dashboard(?:/(?:services|content-sections|employees|gallery-images|service-images|social-reels|audit-logs|users|api-logs|api-controls))?$#',
-    $path
-) === 1;
+$isDashboard = $isAdministratorDashboardRoute;
 ?>
 <!doctype html>
 <html lang="en">
@@ -183,12 +180,18 @@ $isDashboard = preg_match(
             --success-accent: #34d399;
         }
         .sidebar { background: var(--db-sidebar-bg); color: #fff; padding: 24px 18px;
+            position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column;
             transition: background .3s ease; }
-        .sidebar .brand { margin-bottom: 34px; }
-        .nav-button { width: 100%; display: block; margin: 4px 0; padding: 12px 14px;
+        .sidebar .brand { margin-bottom: 22px; }
+        .sidebar nav { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+        .sidebar h2 { margin: 0 12px 6px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+            color: var(--db-sidebar-text); }
+        .sidebar section + section { margin-top: 12px; border-top: 1px solid var(--db-sidebar-active); padding-top: 14px; }
+        .nav-button { width: 100%; display: block; margin: 2px 0; padding: 8px 12px;
             text-align: left; color: var(--db-sidebar-text); background: transparent; }
+        .nav-button:hover { background: var(--db-sidebar-active); }
         .nav-button.active { color: #fff; background: var(--db-sidebar-active); }
-        .logout { width: 100%; margin-top: 28px; padding: 11px; background: var(--db-logout-bg);
+        .logout { width: 100%; margin-top: 16px; padding: 11px; background: var(--db-logout-bg);
             color: var(--db-logout-text); transition: background .3s ease, color .3s ease; }
         .main { min-width: 0; }
         .topbar { height: 70px; background: var(--db-surface); border-bottom: 1px solid var(--db-border);
@@ -240,6 +243,22 @@ $isDashboard = preg_match(
             padding: 16px 22px; border-bottom: 1px solid var(--db-border); flex-wrap: wrap; }
         .panel-title-wrap { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
         .panel h2 { margin: 0; font-size: 17px; }
+        .add-user-button, .modal-button.create-user {
+            padding: 10px 16px; background: #0b62cf; color: #fff; font-size: 14px; font-weight: 700;
+        }
+        .add-user-button:hover, .modal-button.create-user:hover:not(:disabled) { background: #084fa9; }
+        .user-dialog { width: min(460px, calc(100% - 32px)); text-align: left; }
+        .user-dialog::backdrop { background: rgba(10,18,34,.58); backdrop-filter: blur(4px); }
+        .user-dialog h2 { margin: 0 0 18px; font-size: 21px; }
+        .user-dialog input, .user-dialog select {
+            width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--db-border);
+            border-radius: 9px; background: var(--db-surface); color: var(--db-text); font: inherit;
+        }
+        .user-dialog :is(input,select):focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .user-dialog small { display: block; margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--db-muted); }
+        .user-dialog label span { font-weight: 400; color: var(--db-muted); }
+        .user-dialog .modal-actions { margin-top: 22px; justify-content: flex-end; flex-wrap: wrap; }
+        .user-dialog .modal-error { margin: 16px 0 0; }
         .table-meta { font-size: 12.5px; font-weight: 600; color: var(--db-muted); }
         .table-wrap { overflow-x: auto; padding: 16px; }
         .table-frame { border: 1px solid var(--db-border); border-radius: 12px; overflow-x: auto;
@@ -336,7 +355,8 @@ $isDashboard = preg_match(
 
         .modal-overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: rgba(10,18,34,.58); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
         .modal-overlay[hidden] { display: none; }
-        .modal { width: min(430px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; padding: 26px 24px 22px; border-radius: 16px; text-align: center; background: var(--db-surface); border: 1px solid var(--db-border); color: var(--db-text); box-shadow: 0 24px 60px rgba(9,18,38,.32); animation: modalPop .16s ease-out; }
+        .modal { max-height: calc(100vh - 40px); overflow-y: auto; padding: 26px 24px 22px; border-radius: 16px; background: var(--db-surface); border: 1px solid var(--db-border); color: var(--db-text); box-shadow: 0 24px 60px rgba(9,18,38,.32); animation: modalPop .16s ease-out; }
+        .modal-overlay .modal { width: min(430px, 100%); text-align: center; }
         @keyframes modalPop { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
         .modal-icon { width: 54px; height: 54px; margin: 0 auto 16px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--db-error-border); background: var(--db-error-bg); color: var(--db-error-text); }
         .modal-icon svg { width: 26px; height: 26px; }
@@ -395,15 +415,17 @@ $isDashboard = preg_match(
             .login-shell .theme-toggle { top: 16px; right: 16px; }
             .toast { top: 16px; }
             .login-card { padding: 30px 24px 26px; }
-            .dashboard { grid-template-columns: 1fr; }
-            .sidebar { display: flex; align-items: center; gap: 8px; }
+            .dashboard { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+            .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px; }
             .sidebar .brand { margin: 0 auto 0 0; }
-            .sidebar nav { display: none; }
+            .sidebar nav { order: 3; width: 100%; max-height: 48vh; }
+            .sidebar section { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+            .sidebar h2 { grid-column: 1 / -1; }
             .logout { width: auto; margin: 0; }
             .content { padding: 20px 16px; }
             .topbar { padding: 0 16px; gap: 10px; }
             .topbar-actions { gap: 8px; }
-            .topbar-actions #accountLabel { font-size: 12.5px; }
+            .topbar-actions #accountLabel { font-size: 12.5px; overflow-wrap: anywhere; }
         }
     </style>
 </head>
@@ -576,18 +598,33 @@ form.addEventListener('submit', async (event) => {
     </div>
     <aside class="sidebar">
         <div class="brand"><img class="brand-mark" src="/icon.png" alt=""><strong>TechnoShine</strong></div>
-        <nav>
-            <button class="nav-button active">Overview</button>
-            <button class="nav-button" data-resource="services">Services</button>
-            <button class="nav-button" data-resource="content-sections">Content Sections</button>
-            <button class="nav-button" data-resource="employees">Employees</button>
-            <button class="nav-button" data-resource="gallery-images">Gallery</button>
-            <button class="nav-button" data-resource="service-images">Service Images</button>
-            <button class="nav-button" data-resource="social-reels">Social Reels</button>
-            <button class="nav-button" data-resource="audit-logs" data-admin-only="true">Audit Logs</button>
-            <button class="nav-button" data-resource="users" data-admin-only="true">Users</button>
-            <button class="nav-button" data-resource="api-logs" data-admin-only="true">API Logs</button>
-            <button class="nav-button" data-resource="api-controls" data-admin-only="true">API Controls</button>
+        <nav aria-label="Workspace">
+            <section aria-label="Admin">
+                <h2>Admin</h2>
+                <button class="nav-button active">Overview</button>
+                <button class="nav-button" data-resource="users" data-admin-only="true">Users</button>
+                <button class="nav-button" data-resource="audit-logs" data-admin-only="true">Audit Logs</button>
+                <button class="nav-button" data-resource="api-logs" data-admin-only="true">API Logs</button>
+                <button class="nav-button" data-resource="api-controls" data-admin-only="true">API Controls</button>
+            </section>
+            <section aria-label="Main Page">
+                <h2>Main Page</h2>
+                <button class="nav-button" data-resource="services">Services</button>
+                <button class="nav-button" data-resource="content-sections">Content Sections</button>
+                <button class="nav-button" data-resource="employees">Employees</button>
+                <button class="nav-button" data-resource="gallery-images">Gallery</button>
+                <button class="nav-button" data-resource="service-images">Service Images</button>
+                <button class="nav-button" data-resource="social-reels">Social Reels</button>
+            </section>
+            <section aria-label="Products">
+                <h2>Products</h2>
+                <button class="nav-button" data-resource="product-catalog">Product Catalog</button>
+                <button class="nav-button" data-resource="product-categories">Product Categories</button>
+                <button class="nav-button" data-resource="product-items">Product Items</button>
+                <button class="nav-button" data-resource="product-guides">Product Guides</button>
+                <button class="nav-button" data-resource="product-variants">Product Variants</button>
+                <button class="nav-button" data-resource="product-price">Product Prices</button>
+            </section>
         </nav>
         <button id="logoutButton" class="logout" type="button">Sign out</button>
     </aside>
@@ -620,6 +657,7 @@ form.addEventListener('submit', async (event) => {
                         <h2 id="tableTitle">Recent activity</h2>
                         <span id="tableMeta" class="table-meta"></span>
                     </div>
+                    <button type="button" class="add-user-button" id="addUserButton" aria-haspopup="dialog" hidden>+ Add User</button>
                     <label class="log-filter" id="logFilterWrap" hidden>
                         <input type="checkbox" id="logErrorsOnly"> Errors only
                     </label>
@@ -629,6 +667,34 @@ form.addEventListener('submit', async (event) => {
             </section>
         </div>
     </section>
+    <dialog id="userDialog" class="modal user-dialog" aria-labelledby="userDialogTitle">
+        <form id="userForm" method="dialog">
+            <h2 id="userDialogTitle">Add User</h2>
+            <label for="newUserName">Name <span>(optional)</span></label>
+            <input id="newUserName" name="name" maxlength="120" autocomplete="off" autofocus>
+            <label for="newUserEmail">Email address</label>
+            <input id="newUserEmail" name="email" type="email" maxlength="190" autocomplete="off" required>
+            <label for="newUserRole">Role</label>
+            <select id="newUserRole" name="role" aria-describedby="newUserRoleHint" required>
+                <option value="" selected disabled>Select a role</option>
+                <?php foreach (UserController::CREATABLE_ROLES as $role => $label): ?>
+                    <option value="<?= $role ?>"><?= $label ?></option>
+                <?php endforeach; ?>
+            </select>
+            <small id="newUserRoleHint">This account signs in through the separate admin app.</small>
+            <label for="newUserPassword">Password</label>
+            <input id="newUserPassword" name="password" type="password" autocomplete="new-password"
+                   aria-describedby="newUserPasswordHint" required>
+            <small id="newUserPasswordHint">Use 12–72 bytes with uppercase and lowercase letters, a number and a special character.</small>
+            <label for="confirmUserPassword">Confirm password</label>
+            <input id="confirmUserPassword" type="password" autocomplete="new-password" required>
+            <div id="userFormError" class="modal-error" role="alert" hidden></div>
+            <div class="modal-actions">
+                <button type="button" class="modal-button secondary" id="cancelUserButton">Cancel</button>
+                <button type="submit" class="modal-button create-user" id="createUserButton">Create User</button>
+            </div>
+        </form>
+    </dialog>
     <div id="confirmModal" class="modal-overlay" hidden data-tone="danger">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalMessage">
             <div class="modal-icon" aria-hidden="true">
@@ -854,7 +920,9 @@ function renderCell(value, type) {
     if (type === 'role') {
         const normalized = String(value).toLowerCase();
         const tone = normalized === 'superadmin' ? 'info' : normalized === 'admin' ? 'success' : 'muted';
-        return badgeHtml(String(value), tone);
+        const label = normalized === 'superadmin' ? 'Super Admin'
+            : normalized.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+        return badgeHtml(label, tone);
     }
     if (type === 'audit-action') {
         const normalized = String(value).toLowerCase();
@@ -1015,6 +1083,7 @@ function renderTable(records, columns, options = {}) {
 async function loadOverview() {
     try {
         const data = await api('dashboard');
+        if (resourceFromLocation()) return;
         renderMetrics(data.counts, data.api_usage);
         renderAnalytics(data.analytics);
         document.getElementById('accountLabel').textContent =
@@ -1029,20 +1098,9 @@ async function loadOverview() {
     }
 }
 async function loadResource(resource) {
-    const labels = {
-        'services': 'Services',
-        'content-sections': 'Content Sections',
-        'employees': 'Employees',
-        'gallery-images': 'Gallery Images',
-        'service-images': 'Service Images',
-        'social-reels': 'Social Reels',
-        'audit-logs': 'Audit Logs',
-        'users': 'Users',
-        'api-logs': 'API Logs',
-        'api-controls': 'API Controls'
-    };
-    document.getElementById('tableTitle').textContent = labels[resource];
-    document.getElementById('pageTitle').textContent = labels[resource];
+    const label = document.querySelector(`.nav-button[data-resource="${resource}"]`).textContent;
+    document.getElementById('tableTitle').textContent = label;
+    document.getElementById('pageTitle').textContent = label;
     if (resource === 'api-logs') {
         await loadApiLogs(document.getElementById('logErrorsOnly').checked);
         return;
@@ -1053,7 +1111,14 @@ async function loadResource(resource) {
     }
     try {
         const records = await api(resource);
+        if (resourceFromLocation() !== resource) return;
         const commonColumns = {
+            'product-catalog': [['Code','product_code','mono'],['Product','product_name','strong'],['Size','size_label'],['Category','category_name'],['Price','price'],['Currency','currency'],['Variant slug','variant_slug','mono']],
+            'product-categories': [['Slug','category_slug','mono'],['Category','category_name','strong'],['Scene','scene'],['Order','sort_order']],
+            'product-items': [['Code','product_code','mono'],['Product','product_name','strong'],['Category','category_slug'],['Type','product_type'],['Tagline','tagline','truncate']],
+            'product-guides': [['Code','product_code','mono'],['Instructions','instructions','truncate'],['Specifications','specifications','truncate'],['Caution','caution','truncate'],['First aid','first_aid','truncate'],['Storage','storage','truncate']],
+            'product-variants': [['Slug','slug','mono'],['Code','product_code','mono'],['Size','size_label'],['Manufactured','manufactured_on'],['Expires','expires_on'],['Order','sort_order']],
+            'product-price': [['Variant slug','variant_slug','mono'],['Price','price'],['Currency','currency']],
             'services': [['Slug','slug','mono'],['Title','title','strong'],['Summary','summary','truncate']],
             'content-sections': [['ID','id','mono'],['Section Key','section_key','mono'],['Title','title','strong']],
             'employees': [['Employee ID','employee_id','mono'],['Name','name','strong'],['Position','position'],['Status','status','status']],
@@ -1074,6 +1139,7 @@ async function loadResource(resource) {
         renderTable(records, commonColumns[resource], deleteLabels[resource]
             ? { resource, deleteLabel: deleteLabels[resource] }
             : {});
+        addUserButton.hidden = resource !== 'users' || session?.user.role !== 'superadmin';
     } catch (error) {
         showError(error.message);
     }
@@ -1081,6 +1147,7 @@ async function loadResource(resource) {
 async function loadApiLogs(errorsOnly) {
     try {
         const records = await api('api-logs' + (errorsOnly ? '?errors=1' : ''));
+        if (resourceFromLocation() !== 'api-logs') return;
         renderApiLogs(records, errorsOnly);
     } catch (error) {
         showError(error.message);
@@ -1208,6 +1275,8 @@ function dashboardUrlFor(resource) {
 }
 async function selectView(button, options = {}) {
     const resource = button?.dataset.resource || '';
+    addUserButton.hidden = true;
+    if (userDialog.open) userDialog.close();
     document.querySelectorAll('.nav-button').forEach((item) => item.classList.remove('active'));
     if (button) button.classList.add('active');
     notice.classList.remove('show');
@@ -1228,6 +1297,67 @@ async function selectView(button, options = {}) {
 }
 document.querySelectorAll('.nav-button').forEach((button) => {
     button.addEventListener('click', () => selectView(button));
+});
+const addUserButton = document.getElementById('addUserButton');
+const userDialog = document.getElementById('userDialog');
+const userForm = document.getElementById('userForm');
+const userFormError = document.getElementById('userFormError');
+const createUserButton = document.getElementById('createUserButton');
+const cancelUserButton = document.getElementById('cancelUserButton');
+const confirmPassword = document.getElementById('confirmUserPassword');
+const newUserRole = document.getElementById('newUserRole');
+const roleHint = document.getElementById('newUserRoleHint');
+const defaultRoleHint = roleHint.textContent;
+const roleDescriptions = {
+    admin: 'Can view, add, edit and delete content, manage users and read logs.',
+    editor: 'Can view, add, edit and delete content.',
+    product_manager: 'Product tables only. Can view the catalog and add or edit product records.',
+    product_encoder: 'Can view and add content.',
+    viewer: 'Can view content only.'
+};
+newUserRole.addEventListener('change', () => {
+    roleHint.textContent = roleDescriptions[newUserRole.value] || defaultRoleHint;
+});
+addUserButton.addEventListener('click', () => {
+    hideToast();
+    userDialog.showModal();
+});
+cancelUserButton.addEventListener('click', () => userDialog.close());
+userDialog.addEventListener('cancel', (event) => {
+    if (createUserButton.disabled) event.preventDefault();
+});
+userDialog.addEventListener('close', () => {
+    userForm.reset();
+    roleHint.textContent = defaultRoleHint;
+    userFormError.hidden = true;
+    userFormError.textContent = '';
+});
+userForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (createUserButton.disabled) return;
+    userFormError.hidden = true;
+    const data = Object.fromEntries(new FormData(userForm));
+    if (data.password !== confirmPassword.value) {
+        userFormError.textContent = 'Passwords do not match.';
+        userFormError.hidden = false;
+        confirmPassword.focus();
+        return;
+    }
+    createUserButton.disabled = cancelUserButton.disabled = true;
+    createUserButton.textContent = 'Creating...';
+    try {
+        const user = await apiSend('users', data);
+        userDialog.close();
+        showToast(`Created ${user.email} successfully.`, 'success');
+    } catch (error) {
+        userFormError.textContent = error.message;
+        userFormError.hidden = false;
+        return;
+    } finally {
+        createUserButton.disabled = cancelUserButton.disabled = false;
+        createUserButton.textContent = 'Create User';
+    }
+    if (resourceFromLocation() === 'users') await loadResource('users');
 });
 document.getElementById('logErrorsOnly').addEventListener('change', () => {
     loadApiLogs(document.getElementById('logErrorsOnly').checked);

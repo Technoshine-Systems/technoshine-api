@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 final class UserModel
 {
+    private const ROLE_MIGRATION_ERROR = 'Role unavailable. Apply migrations/010_expand_user_roles.sql.';
+
     private PDO $db;
 
     public function __construct(PDO $db)
@@ -55,12 +57,19 @@ final class UserModel
             if (($exception->errorInfo[1] ?? null) === 1062) {
                 throw new ApiException('A user with this email already exists.', 409);
             }
+            if (($exception->errorInfo[1] ?? null) === 1265 && str_contains($exception->getMessage(), "'role'")) {
+                throw new ApiException(self::ROLE_MIGRATION_ERROR, 503);
+            }
             throw $exception;
         }
 
         $user = $this->find((string) $this->db->lastInsertId());
         if ($user === null) {
             throw new RuntimeException('The created user could not be loaded.');
+        }
+        // Non-strict MySQL can silently store an empty ENUM on an older schema.
+        if ($user['role'] !== $role) {
+            throw new ApiException(self::ROLE_MIGRATION_ERROR, 503);
         }
 
         return $user;
