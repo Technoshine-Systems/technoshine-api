@@ -2,11 +2,17 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../controllers/AuthController.php';
+require_once __DIR__ . '/../controllers/ApiControlController.php';
+require_once __DIR__ . '/../controllers/ApiLogController.php';
 require_once __DIR__ . '/../controllers/AuditLogController.php';
 require_once __DIR__ . '/../controllers/DashboardController.php';
 require_once __DIR__ . '/../controllers/PublicContentController.php';
 require_once __DIR__ . '/../controllers/ResourceController.php';
 require_once __DIR__ . '/../controllers/UserController.php';
+require_once __DIR__ . '/../controllers/VisitorTrackingController.php';
+require_once __DIR__ . '/../helpers/ApiAccessControl.php';
+require_once __DIR__ . '/../helpers/ApiUsageTracker.php';
+require_once __DIR__ . '/../helpers/MaintenancePage.php';
 require_once __DIR__ . '/../helpers/ServiceImageUpload.php';
 require_once __DIR__ . '/../middleware/AuthMiddleware.php';
 require_once __DIR__ . '/../models/Service.php';
@@ -31,9 +37,16 @@ if ($basePath !== ''
 }
 $path = rtrim($path, '/');
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+register_shutdown_function(static function () use ($method, $path): void {
+    $status = http_response_code();
+    ApiUsageTracker::record($method, $path, is_int($status) ? $status : 200);
+});
 
 $isAdministratorLoginRoute = $path === '/administrator/login';
-$isAdministratorDashboardRoute = $path === '/administrator/dashboard';
+$isAdministratorDashboardRoute = preg_match(
+    '#^/administrator/dashboard(?:/(?:services|content-sections|employees|gallery-images|service-images|social-reels|audit-logs|users|api-logs|api-controls))?$#',
+    $path
+) === 1;
 if ($isAdministratorLoginRoute || $isAdministratorDashboardRoute) {
     header('Content-Type: text/html; charset=utf-8');
     require __DIR__ . '/../views/administrator.php';
@@ -81,6 +94,25 @@ if ($isPublicContentRoute) {
     }
 
     $db = require __DIR__ . '/../config/database.php';
+    $publicBlock = ApiAccessControl::blockInfo(
+        $db,
+        ApiAccessControl::SIDE_PUBLIC,
+        'public:' . $publicMatches[1]
+    );
+    if ($publicBlock !== null) {
+        ApiUsageTracker::setErrorMessage($publicBlock['message']);
+        if (shouldRenderHtmlErrorPage()) {
+            renderMaintenancePage($publicBlock['custom'] ? $publicBlock['message'] : null);
+        }
+        if (!headers_sent()) {
+            header('Retry-After: 300');
+        }
+        throw new ApiException(
+            $publicBlock['message'],
+            503,
+            ['maintenance' => true, 'control' => $publicBlock['key']]
+        );
+    }
     $controller = new PublicContentController($db);
     $resource = $publicMatches[1];
     $id = isset($publicMatches[2]) ? rawurldecode($publicMatches[2]) : null;
@@ -120,6 +152,28 @@ if ($isPublicContentRoute) {
     );
 }
 
+$isPublicTrackingRoute = $path === '/api/public/visitor-events';
+if ($isPublicTrackingRoute) {
+    if ($method !== 'POST') {
+        throw new ApiException('Visitor tracking endpoint only supports POST.', 405);
+    }
+
+    $db = require __DIR__ . '/../config/database.php';
+    $publicBlock = ApiAccessControl::blockInfo($db, ApiAccessControl::SIDE_PUBLIC, ApiAccessControl::SIDE_PUBLIC);
+    if ($publicBlock !== null) {
+        ApiUsageTracker::setErrorMessage($publicBlock['message']);
+        throw new ApiException(
+            $publicBlock['message'],
+            503,
+            ['maintenance' => true, 'control' => $publicBlock['key']]
+        );
+    }
+
+    $tracking = new VisitorTrackingController($db);
+    $record = $tracking->record(requestJson(), (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    respond(['data' => $record], 201, 'Visitor event recorded successfully');
+}
+
 $resourceModels = [
     'services' => ['class' => Service::class, 'name' => 'Service'],
     'employees' => ['class' => Employee::class, 'name' => 'Employee'],
@@ -139,10 +193,24 @@ $isResourceRoute = preg_match(
 $resource = $isResourceRoute ? $matches[1] : '';
 $isUserRoute = $isResourceRoute && $resource === 'users';
 $isKnownResource = $isResourceRoute
-    && (isset($resourceModels[$resource]) || $isUserRoute || $resource === 'audit-logs');
+    && (isset($resourceModels[$resource]) || $isUserRoute || $resource === 'audit-logs' || $resource === 'api-logs');
 $isDashboardRoute = $path === '/api/dashboard';
+$isSystemControlsRoute = $path === '/api/system-controls';
 
-if (!$isLoginRoute && !$isLogoutRoute && !$isRootRoute && !$isKnownResource && !$isDashboardRoute) {
+$adminControlKey = null;
+if ($isDashboardRoute) {
+    $adminControlKey = 'admin:dashboard';
+} elseif ($isUserRoute) {
+    $adminControlKey = 'admin:users';
+} elseif ($resource === 'audit-logs') {
+    $adminControlKey = 'admin:audit-logs';
+} elseif ($resource === 'api-logs') {
+    $adminControlKey = 'admin:api-logs';
+} elseif ($isResourceRoute && isset($resourceModels[$resource])) {
+    $adminControlKey = 'admin:' . $resource;
+}
+
+if (!$isLoginRoute && !$isLogoutRoute && !$isRootRoute && !$isKnownResource && !$isDashboardRoute && !$isSystemControlsRoute) {
     throw new ApiException('Route not found.', 404);
 }
 
@@ -158,7 +226,49 @@ $db = require __DIR__ . '/../config/database.php';
 $auth = new AuthController($db);
 
 if ($isLoginRoute) {
-    respond(['data' => $auth->login(requestJson())], 200, 'Login successful');
+    $loginBlock = ApiAccessControl::blockInfo($db, ApiAccessControl::SIDE_ADMIN, 'admin:login', false);
+    $loginGuard = null;
+    if ($loginBlock !== null) {
+        $loginGuard = static function (array $user) use ($loginBlock): void {
+            if (($user['role'] ?? '') === 'superadmin') {
+                return;
+            }
+            ApiUsageTracker::setErrorMessage($loginBlock['message']);
+            throw new ApiException(
+                $loginBlock['message'],
+                503,
+                ['blocked' => true, 'control' => $loginBlock['key']]
+            );
+        };
+    }
+
+    respond(['data' => $auth->login(requestJson(), $loginGuard)], 200, 'Login successful');
+}
+
+if (($path === '/api' || str_starts_with($path, '/api/'))
+    && !$isLogoutRoute
+    && !$isSystemControlsRoute) {
+    $adminMasterBlock = ApiAccessControl::blockInfo($db, ApiAccessControl::SIDE_ADMIN, ApiAccessControl::SIDE_ADMIN);
+    if ($adminMasterBlock !== null) {
+        ApiUsageTracker::setErrorMessage($adminMasterBlock['message']);
+        throw new ApiException(
+            $adminMasterBlock['message'],
+            503,
+            ['blocked' => true, 'control' => $adminMasterBlock['key']]
+        );
+    }
+}
+
+if ($adminControlKey !== null) {
+    $endpointBlock = ApiAccessControl::blockInfo($db, ApiAccessControl::SIDE_ADMIN, $adminControlKey);
+    if ($endpointBlock !== null) {
+        ApiUsageTracker::setErrorMessage($endpointBlock['message']);
+        throw new ApiException(
+            $endpointBlock['message'],
+            503,
+            ['blocked' => true, 'control' => $endpointBlock['key']]
+        );
+    }
 }
 
 $user = AuthMiddleware::requireUser($db);
@@ -173,7 +283,7 @@ if ($isRootRoute) {
                         static fn (string $resource): string => '/api/' . $resource,
                         array_keys($resourceModels)
                     ),
-                    ['/api/users', '/api/audit-logs', '/api/dashboard']
+                    ['/api/users', '/api/audit-logs', '/api/api-logs', '/api/system-controls', '/api/dashboard']
                 ),
             ],
         ],
@@ -191,12 +301,25 @@ if ($isLogoutRoute) {
     throw new ApiException('Method not allowed for this route.', 405);
 }
 
+if ($isSystemControlsRoute) {
+    if (!in_array($method, ['GET', 'POST', 'PUT', 'PATCH'], true)) {
+        throw new ApiException('Method not allowed for this route.', 405);
+    }
+    if ($user['role'] !== 'superadmin') {
+        throw new ApiException('Superadmin role is required to manage API controls.', 403);
+    }
+
+    $controller = new ApiControlController($db);
+    if ($method === 'GET') {
+        respond(['data' => $controller->index()], 200, 'API controls fetched successfully');
+    }
+
+    respond(['data' => $controller->update(requestJson())], 200, 'API controls updated successfully');
+}
+
 if ($isDashboardRoute) {
     if ($method !== 'GET') {
         throw new ApiException('Dashboard endpoint is read-only.', 405);
-    }
-    if ($user['role'] !== 'superadmin') {
-        throw new ApiException('Superadmin role is required for the dashboard.', 403);
     }
 
     $controller = new DashboardController($db);
@@ -208,7 +331,7 @@ if ($isDashboardRoute) {
 }
 
 $id = $matches[2] ?? null;
-$adminOnlyResources = ['users', 'visitor-events', 'visitor-sessions', 'audit-logs'];
+$adminOnlyResources = ['users', 'visitor-events', 'visitor-sessions', 'audit-logs', 'api-logs'];
 if (in_array($resource, $adminOnlyResources, true)
     && !in_array($user['role'], ['admin', 'superadmin'], true)) {
     throw new ApiException('Admin role is required for this resource.', 403);
@@ -229,11 +352,11 @@ if ($isUserRoute) {
     }
 
     if ($id === null) {
-        respond(['data' => $controller->index()], 200, 'User data fetched successfully');
+        respond(['data' => $controller->index($user['role'])], 200, 'User data fetched successfully');
     }
 
     respond(
-        ['data' => $controller->show(rawurldecode($id))],
+        ['data' => $controller->show(rawurldecode($id), $user['role'])],
         200,
         'User fetched successfully'
     );
@@ -255,6 +378,15 @@ if ($isAuditLogRoute) {
         200,
         'Audit log fetched successfully'
     );
+}
+
+if ($resource === 'api-logs') {
+    if ($method !== 'GET' || $id !== null) {
+        throw new ApiException('API logs are read-only and only support listing.', 405);
+    }
+
+    $controller = new ApiLogController($db);
+    respond(['data' => $controller->index()], 200, 'API logs fetched successfully');
 }
 
 $modelClass = $resourceModels[$resource]['class'];

@@ -35,6 +35,7 @@ final class DashboardController
         $summary = [
             'user' => [
                 'id' => (int) $user['id'],
+                'name' => $user['name'] ?? null,
                 'email' => $user['email'],
                 'role' => $user['role'],
             ],
@@ -45,7 +46,11 @@ final class DashboardController
             return $summary;
         }
 
-        $summary['counts']['users'] = $this->scalarCount('SELECT COUNT(*) FROM users');
+        $summary['counts']['users'] = $this->scalarCount(
+            $user['role'] === 'superadmin'
+                ? 'SELECT COUNT(*) FROM users'
+                : "SELECT COUNT(*) FROM users WHERE role <> 'superadmin'"
+        );
         $summary['counts']['visitor_sessions'] = $this->scalarCount(
             'SELECT COUNT(*) FROM visitor_sessions'
         );
@@ -74,6 +79,8 @@ final class DashboardController
             ],
         ];
 
+        $summary['api_usage'] = $this->apiUsage();
+
         $statement = $this->db->query(
             'SELECT audit_logs.id, audit_logs.action, audit_logs.resource,
                     audit_logs.resource_id, audit_logs.created_at, users.email
@@ -85,6 +92,75 @@ final class DashboardController
         $summary['recent_activity'] = $statement->fetchAll();
 
         return $summary;
+    }
+
+    private function apiUsage(): array
+    {
+        $knownEndpoints = [
+            '/api/login',
+            '/api/logout',
+            '/api/dashboard',
+            '/api/services',
+            '/api/employees',
+            '/api/content-sections',
+            '/api/gallery-images',
+            '/api/service-images',
+            '/api/social-reels',
+            '/api/users',
+            '/api/audit-logs',
+            '/api/visitor-events',
+            '/api/visitor-sessions',
+            '/api/public/services',
+            '/api/public/service-images',
+            '/api/public/gallery-images',
+            '/api/public/social-reels',
+            '/api/public/employees',
+        ];
+
+        $totalRequests = 0;
+        $rows = [];
+        try {
+            $totalRequests = $this->scalarCount(
+                'SELECT COALESCE(SUM(hit_count), 0) FROM api_request_stats'
+            );
+            $rows = $this->db->query(
+                'SELECT endpoint, SUM(hit_count) AS hit_count,
+                        MAX(last_requested_at) AS last_requested_at
+                 FROM api_request_stats
+                 GROUP BY endpoint'
+            )->fetchAll();
+        } catch (Throwable $exception) {
+            error_log('Failed to load API usage: ' . $exception->getMessage());
+        }
+
+        $usageByEndpoint = [];
+        foreach ($rows as $row) {
+            $usageByEndpoint[$row['endpoint']] = [
+                'endpoint' => $row['endpoint'],
+                'hit_count' => (int) $row['hit_count'],
+                'last_requested_at' => $row['last_requested_at'],
+            ];
+        }
+
+        $endpoints = [];
+        foreach ($knownEndpoints as $endpoint) {
+            $endpoints[] = $usageByEndpoint[$endpoint]
+                ?? ['endpoint' => $endpoint, 'hit_count' => 0, 'last_requested_at' => null];
+            unset($usageByEndpoint[$endpoint]);
+        }
+        foreach ($usageByEndpoint as $extra) {
+            $endpoints[] = $extra;
+        }
+
+        usort($endpoints, static function (array $a, array $b): int {
+            $difference = $b['hit_count'] <=> $a['hit_count'];
+            return $difference !== 0 ? $difference : strcmp($a['endpoint'], $b['endpoint']);
+        });
+
+        return [
+            'total_requests' => $totalRequests,
+            'endpoints' => $endpoints,
+        ];
     }
 
     private function scalarCount(string $sql): int

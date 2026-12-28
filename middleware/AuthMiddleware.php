@@ -4,11 +4,13 @@ declare(strict_types=1);
 final class ApiException extends RuntimeException
 {
     public int $statusCode;
+    public array $details;
 
-    public function __construct(string $message, int $statusCode)
+    public function __construct(string $message, int $statusCode, array $details = [])
     {
         parent::__construct($message);
         $this->statusCode = $statusCode;
+        $this->details = $details;
     }
 }
 
@@ -22,7 +24,7 @@ final class AuthMiddleware
         }
 
         $statement = $db->prepare(
-            'SELECT users.id, users.email, users.role
+            'SELECT users.id, users.email, users.name, users.role
              FROM sessions
              INNER JOIN users ON users.id = sessions.user_id
              WHERE sessions.token_hash = :token_hash
