@@ -36,7 +36,7 @@ final class ApiAccessControl
                 'side' => self::SIDE_ADMIN,
                 'label' => 'Login',
                 'path' => '/api/login',
-                'description' => 'Signing in through the API and administrator portal. Blocks admin and editor accounts; superadmin login always stays exempt so you cannot lock yourself out.',
+                'description' => 'Blocks sign-in through the API and administrator portal for all accounts except superadmins.',
                 'default_message' => 'Admin login is temporarily blocked by the superadmin.',
             ],
             'admin:dashboard' => [
@@ -47,6 +47,7 @@ final class ApiAccessControl
                 'default_message' => 'Dashboard API is temporarily blocked by the superadmin.',
             ],
             'admin:services' => $adminResource('services', 'Services', 'Service pages CRUD, including single-service records.'),
+            'admin:products' => $adminResource('product-*', 'Products', 'Product Manager tables and read-only catalog.'),
             'admin:content-sections' => $adminResource('content-sections', 'Content Sections', 'Website content sections CRUD.'),
             'admin:employees' => $adminResource('employees', 'Employees', 'Employee records CRUD, including photo uploads.'),
             'admin:gallery-images' => $adminResource('gallery-images', 'Gallery Images', 'Gallery images CRUD, including image uploads.'),

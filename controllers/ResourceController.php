@@ -51,7 +51,7 @@ final class ResourceController
                 $this->actorUserId,
                 'created',
                 $this->resourceKey,
-                (string) $record['id']
+                $this->model->recordId($record)
             );
 
             return $record;
@@ -70,7 +70,7 @@ final class ResourceController
                 $this->actorUserId,
                 'updated',
                 $this->resourceKey,
-                (string) $record['id']
+                $this->model->recordId($record)
             );
 
             return $record;

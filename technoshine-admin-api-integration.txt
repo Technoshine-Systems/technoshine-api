@@ -15,7 +15,8 @@ AUTHENTICATION
     "password": "<entered password>",
     "remember_me": true
   }
-- For an `admin` account, `remember_me: true` creates a token with no automatic expiry (`expires_at: null`). For an `editor`, it lasts 30 days. Without it, tokens expire after 12 hours.
+- Omit `administrator_portal` in this app. That flag is for the Super Admin PHP portal only. Read the role from data.user.role.
+- With `remember_me: true`, admin and superadmin tokens have no automatic expiry (`expires_at: null`). Other roles get 30 days. Without it, tokens expire after 12 hours.
 - Successful response includes data.token and data.user.
 - Save the token and its `expires_at` value in the app's existing persistent auth mechanism so a page refresh does not log the admin out. If there is no existing mechanism, use the app's established browser storage approach and restore the token when the app starts. For permanent admin tokens, `expires_at` is null; do not treat null as expired. Do not keep the token only in a component variable or transient memory.
 - Keep the logged-in user state across route navigation and page refresh. Do not clear the token on refresh or route change.
@@ -30,7 +31,16 @@ AUTHENTICATION
 AVAILABLE ENDPOINTS
 All endpoints below except POST /api/login require a valid bearer token.
 
-General admin/editor CRUD:
+Content permissions for the six resources below:
+- superadmin, admin, editor can view, add, edit and delete.
+- product_manager has no access to website content or /api/dashboard. Route this role to /administrator/products.
+- Super Admin has read-only access to the product catalog and all product tables under Products, alongside Admin and Main Page.
+- GET /api/me returns the authenticated user for saved sessions. Product Managers can read /api/product-catalog and read, add and edit /api/product-categories, /api/product-items, /api/product-guides, /api/product-variants and /api/product-price. Use the category slug, product code, product code, variant slug and variant slug respectively as update keys. No deletes.
+- product_encoder can view and add.
+- viewer can only view.
+- POST to a collection creates a record. POST with an ID replaces an image and requires edit access, as do PUT and PATCH.
+
+Content resources:
 - /api/services          -> service_pages
 - /api/employees         -> employees
 - /api/content-sections  -> content_sections
@@ -38,8 +48,11 @@ General admin/editor CRUD:
 - /api/service-images    -> service_images
 - /api/social-reels      -> social_reels
 
-Admin-only, read-only:
-- /api/users             -> returns user id, email, name, role, timestamps; never expects/exposes password hashes
+Admin and Super Admin only:
+- GET /api/users and /api/users/{id} return id, email, name, role and timestamps. Super Admin accounts are hidden from Admin.
+- POST /api/users accepts email, password, optional name and role (admin, editor, product_manager, product_encoder or viewer). The default role is editor. Send only the password, never its hash or the confirmation. Duplicate emails return 409.
+
+Admin and Super Admin only, read-only:
 - /api/visitor-events
 - /api/visitor-sessions
 - /api/audit-logs         -> latest 200 audit records
@@ -87,7 +100,7 @@ FRONTEND INTEGRATION REQUIREMENTS
 3. Connect existing admin pages to the relevant endpoints; keep their current UI where possible.
 4. Implement loading, empty, success, and error states. Show a clear message if the API is offline or CORS rejects the request.
 5. Add confirmation before DELETE.
-6. Do not expose admin-only pages/actions to editor users if the UI knows their role; the API still enforces access.
+6. Show only the pages and actions allowed for data.user.role. The API enforces permissions and returns 403 for denied actions.
 7. Do not make a parallel frontend database connection. All admin data requests go through this HTTP API.
 8. Run the existing lint/build/tests and report what pages/endpoints were connected and any remaining blockers.
 
