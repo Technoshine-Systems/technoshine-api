@@ -4,11 +4,13 @@ declare(strict_types=1);
 final class ApiException extends RuntimeException
 {
     public int $statusCode;
+    public array $details;
 
-    public function __construct(string $message, int $statusCode)
+    public function __construct(string $message, int $statusCode, array $details = [])
     {
         parent::__construct($message);
         $this->statusCode = $statusCode;
+        $this->details = $details;
     }
 }
 
@@ -22,7 +24,7 @@ final class AuthMiddleware
         }
 
         $statement = $db->prepare(
-            'SELECT users.id, users.email, users.role
+            'SELECT users.id, users.email, users.name, users.role
              FROM sessions
              INNER JOIN users ON users.id = sessions.user_id
              WHERE sessions.token_hash = :token_hash
@@ -37,6 +39,30 @@ final class AuthMiddleware
         }
 
         return $user;
+    }
+
+    public static function requireWorkspaceAccess(string $role, bool $productRoute, string $method): void
+    {
+        $allowed = $productRoute
+            ? $role === 'product_manager' || ($role === 'superadmin' && $method === 'GET')
+            : $role !== 'product_manager';
+        if (!$allowed) {
+            throw new ApiException('This resource is outside your assigned workspace.', 403);
+        }
+    }
+
+    public static function requireContentAccess(string $role, string $method, ?string $id): void
+    {
+        // POST with an ID replaces an existing photo or image, so it is an edit.
+        $allowed = match ($role) {
+            'superadmin', 'admin', 'editor' => true,
+            'product_encoder' => $method === 'GET' || ($method === 'POST' && $id === null),
+            'viewer' => $method === 'GET',
+            default => false,
+        };
+        if (!$allowed) {
+            throw new ApiException('Your role does not allow this content action.', 403);
+        }
     }
 
     public static function bearerToken(): ?string

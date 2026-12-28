@@ -6,6 +6,14 @@ require_once __DIR__ . '/../models/AuditLogModel.php';
 
 final class UserController
 {
+    public const CREATABLE_ROLES = [
+        'admin' => 'Admin',
+        'editor' => 'Editor',
+        'product_manager' => 'Product Manager',
+        'product_encoder' => 'Product Encoder',
+        'viewer' => 'Viewer',
+    ];
+
     private PDO $db;
     private UserModel $users;
 
@@ -15,15 +23,16 @@ final class UserController
         $this->users = new UserModel($db);
     }
 
-    public function index(): array
+    public function index(string $requesterRole): array
     {
-        return $this->users->all();
+        return $this->users->all($requesterRole === 'superadmin');
     }
 
-    public function show(string $id): array
+    public function show(string $id, string $requesterRole): array
     {
         $user = $this->users->find($id);
-        if ($user === null) {
+        if ($user === null
+            || ($user['role'] === 'superadmin' && $requesterRole !== 'superadmin')) {
             throw new ApiException('User not found.', 404);
         }
 
@@ -32,7 +41,7 @@ final class UserController
 
     public function create(array $data, int $actorUserId): array
     {
-        $unknownFields = array_diff(array_keys($data), ['email', 'password', 'role']);
+        $unknownFields = array_diff(array_keys($data), ['name', 'email', 'password', 'role']);
         if ($unknownFields !== []) {
             throw new ApiException(
                 'Unsupported field(s): ' . implode(', ', $unknownFields),
@@ -40,15 +49,28 @@ final class UserController
             );
         }
 
+        $name = $data['name'] ?? null;
         $email = $data['email'] ?? null;
         $password = $data['password'] ?? null;
-        $role = $data['role'] ?? 'editor';
+        $role = array_key_exists('role', $data) ? $data['role'] : 'editor';
+
+        if ($name !== null) {
+            if (!is_string($name)) {
+                throw new ApiException('Name must be a string of up to 120 characters.', 400);
+            }
+            $name = trim($name);
+            $nameLength = function_exists('mb_strlen') ? mb_strlen($name) : strlen($name);
+            if ($nameLength > 120) {
+                throw new ApiException('Name must be a string of up to 120 characters.', 400);
+            }
+            $name = $name === '' ? null : $name;
+        }
 
         if (!is_string($email) || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)
             || strlen(trim($email)) > 190) {
             throw new ApiException('A valid email address is required.', 400);
         }
-        if (!is_string($password) || strlen($password) < 12 || strlen($password) > 72
+        if (!is_string($password) || strlen($password) < 12 || strlen($password) > 72 || str_contains($password, "\0")
             || preg_match('/[a-z]/', $password) !== 1
             || preg_match('/[A-Z]/', $password) !== 1
             || preg_match('/\d/', $password) !== 1
@@ -58,13 +80,13 @@ final class UserController
                 400
             );
         }
-        if (!is_string($role) || !in_array($role, ['admin', 'editor'], true)) {
-            throw new ApiException('Role must be admin or editor.', 400);
+        if (!is_string($role) || !isset(self::CREATABLE_ROLES[$role])) {
+            throw new ApiException('Role must be one of: ' . implode(', ', array_keys(self::CREATABLE_ROLES)) . '.', 400);
         }
 
         $this->db->beginTransaction();
         try {
-            $user = $this->users->create(trim($email), $password, $role);
+            $user = $this->users->create(trim($email), $password, $role, $name);
             (new AuditLogModel($this->db))->record(
                 $actorUserId,
                 'created',
