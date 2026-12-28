@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/helpers/ApiUsageTracker.php';
+require_once __DIR__ . '/helpers/HttpErrorPages.php';
 require_once __DIR__ . '/middleware/AuthMiddleware.php';
 
 $configuredOrigins = getenv('CORS_ALLOWED_ORIGINS');
@@ -88,13 +90,19 @@ function requestJson(): array
 try {
     require __DIR__ . '/routes/api.php';
 } catch (ApiException $exception) {
+    $status = $exception->statusCode;
+    ApiUsageTracker::setErrorMessage($exception->getMessage());
+    if ($status >= 400 && $status < 500 && shouldRenderHtmlErrorPage()) {
+        renderErrorPage($status, $exception->getMessage());
+    }
     respond(
-        ['error' => $exception->getMessage()],
-        $exception->statusCode,
+        ['error' => $exception->getMessage()] + $exception->details,
+        $status,
         $exception->getMessage(),
-        $exception->statusCode !== 401
+        $status !== 401
     );
 } catch (Throwable $exception) {
     error_log((string) $exception);
+    ApiUsageTracker::setErrorMessage('Internal server error: ' . $exception->getMessage());
     respond(['error' => 'Internal server error.'], 500, 'Internal server error.');
 }

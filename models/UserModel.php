@@ -10,19 +10,21 @@ final class UserModel
         $this->db = $db;
     }
 
-    public function all(): array
+    public function all(bool $includeSuperadmin = true): array
     {
-        $statement = $this->db->query(
-            'SELECT id, email, role, created_at, updated_at FROM users ORDER BY id DESC'
-        );
+        $sql = 'SELECT id, email, name, role, created_at, updated_at FROM users';
+        if (!$includeSuperadmin) {
+            $sql .= " WHERE role <> 'superadmin'";
+        }
+        $sql .= ' ORDER BY id DESC';
 
-        return $statement->fetchAll();
+        return $this->db->query($sql)->fetchAll();
     }
 
     public function find(string $id): ?array
     {
         $statement = $this->db->prepare(
-            'SELECT id, email, role, created_at, updated_at FROM users WHERE id = :id LIMIT 1'
+            'SELECT id, email, name, role, created_at, updated_at FROM users WHERE id = :id LIMIT 1'
         );
         $statement->execute(['id' => $id]);
         $user = $statement->fetch();
@@ -30,7 +32,7 @@ final class UserModel
         return $user === false ? null : $user;
     }
 
-    public function create(string $email, string $password, string $role): array
+    public function create(string $email, string $password, string $role, ?string $name = null): array
     {
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
         if ($passwordHash === false) {
@@ -38,12 +40,13 @@ final class UserModel
         }
 
         $statement = $this->db->prepare(
-            'INSERT INTO users (email, password_hash, role)
-             VALUES (:email, :password_hash, :role)'
+            'INSERT INTO users (name, email, password_hash, role)
+             VALUES (:name, :email, :password_hash, :role)'
         );
 
         try {
             $statement->execute([
+                'name' => $name,
                 'email' => $email,
                 'password_hash' => $passwordHash,
                 'role' => $role,
