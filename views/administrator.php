@@ -9,6 +9,7 @@ $isDashboard = preg_match(
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/png" href="/icon.png">
     <title><?php echo $isDashboard ? 'Administrator Dashboard' : 'Administrator Login'; ?> - TechnoShine</title>
     <script>
     (function () {
@@ -28,8 +29,7 @@ $isDashboard = preg_match(
         * { box-sizing: border-box; }
         body { margin: 0; min-height: 100vh; }
         .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
-        .brand-mark { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
-            color: #fff; background: #1677ff; font-weight: 800; font-size: 20px; }
+        .brand-mark { width: 44px; height: 44px; object-fit: contain; }
         h1 { margin: 0 0 8px; font-size: 28px; }
         .subtitle { margin: 0 0 24px; color: #69758a; }
         label { display: block; margin: 16px 0 7px; font-size: 14px; font-weight: 700; }
@@ -91,8 +91,6 @@ $isDashboard = preg_match(
             padding: 38px 36px 34px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
             transition: background .3s ease, border-color .3s ease, box-shadow .3s ease; }
         .login-card .brand { margin-bottom: 24px; }
-        .login-card .brand-mark { background: linear-gradient(135deg, #3b9dff, #1677ff 55%, #0b5fe0);
-            box-shadow: 0 8px 20px rgba(22,119,255,.35); }
         .brand-text { display: flex; flex-direction: column; line-height: 1.25; }
         .brand-text strong { font-size: 17px; }
         .brand-text span { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
@@ -426,7 +424,7 @@ $isDashboard = preg_match(
     </div>
     <section class="login-card">
         <div class="brand">
-            <div class="brand-mark">TS</div>
+            <img class="brand-mark" src="/icon.png" alt="">
             <div class="brand-text"><strong>TechnoShine</strong><span>Admin Portal</span></div>
         </div>
         <h1>Welcome back</h1>
@@ -577,7 +575,7 @@ form.addEventListener('submit', async (event) => {
         </button>
     </div>
     <aside class="sidebar">
-        <div class="brand"><div class="brand-mark">TS</div><strong>TechnoShine</strong></div>
+        <div class="brand"><img class="brand-mark" src="/icon.png" alt=""><strong>TechnoShine</strong></div>
         <nav>
             <button class="nav-button active">Overview</button>
             <button class="nav-button" data-resource="services">Services</button>

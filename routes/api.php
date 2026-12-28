@@ -37,6 +37,21 @@ if ($basePath !== ''
 }
 $path = rtrim($path, '/');
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+
+if (in_array($path, ['/icon.png', '/favicon.ico'], true) && in_array($method, ['GET', 'HEAD'], true)) {
+    $iconPath = __DIR__ . '/../icon.png';
+    if (!is_readable($iconPath)) {
+        throw new ApiException('Icon not found.', 404);
+    }
+
+    header('Content-Type: image/png');
+    header('Content-Length: ' . filesize($iconPath));
+    if ($method === 'GET') {
+        readfile($iconPath);
+    }
+    exit;
+}
+
 register_shutdown_function(static function () use ($method, $path): void {
     $status = http_response_code();
     ApiUsageTracker::record($method, $path, is_int($status) ? $status : 200);
